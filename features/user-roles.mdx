@@ -1,0 +1,104 @@
+---
+title: "User roles"
+description: "APS has three roles — Super Admin, Admin, and End User. Each role has a distinct set of permissions that controls what it can see and do across the platform."
+---
+
+APS uses a role-based access control model. Every user account is assigned exactly one role at creation time. The role determines which pages the user can access in the UI and which API endpoints they can call.
+
+## Roles overview
+
+<Tabs>
+  <Tab title="Super Admin">
+    The Super Admin is the platform owner. There is one Super Admin on a fresh install. This role has unrestricted access to every part of the system.
+
+    **What you can do as Super Admin:**
+
+    - Create and manage cities (`POST /api/parking/cities`)
+    - Create and manage areas within cities (`POST /api/parking/cities/:id/areas`)
+    - Create Admin accounts (`POST /api/auth/admin`)
+    - View and search all registered users (`GET /api/auth/users`)
+    - Activate or deactivate any user account (`PATCH /api/auth/users/:id/status`)
+    - View all parking facilities across every admin (`GET /api/parking/all-facilities`)
+    - View all bookings system-wide (`GET /api/booking/all`)
+
+    The Super Admin dashboard has three tabs: **Users & Admins**, **All Facilities**, and **Global Bookings**. Use the Users & Admins tab to search users by name or email and filter by role. You cannot deactivate your own Super Admin account.
+  </Tab>
+  <Tab title="Admin">
+    Admins are facility managers. A Super Admin creates an Admin account; Admins cannot self-register. Each Admin owns one or more parking facilities and is responsible for their day-to-day configuration.
+
+    **What you can do as Admin:**
+
+    - Create parking facilities within an existing area (`POST /api/parking/facilities`)
+    - Add and update floors in your facilities (`POST /api/parking/facilities/:id/floors`)
+    - Create individual slots or bulk-create slots on a floor (`POST /api/parking/floors/:id/slots`)
+    - Update slot pricing overrides and slot statuses (`PUT /api/parking/slots/:id`)
+    - View analytics for your own facilities (`GET /api/parking/facilities/:id/analytics`)
+    - End active bookings for users at your facility
+
+    The Admin dashboard has two tabs: **Facilities** and **Analytics**. The Facilities tab lists all your facilities with live occupancy counts. Clicking **Manage** on a facility opens the floor and slot manager.
+  </Tab>
+  <Tab title="End User">
+    End Users are drivers who park their vehicles. Anyone can self-register as an End User via `POST /api/auth/register`.
+
+    **What you can do as End User:**
+
+    - Search for available parking by city, area, facility, floor, and slot (no authentication required for search)
+    - Book an available slot by providing a vehicle number (`POST /api/booking/book`)
+    - View your active and past bookings (`GET /api/booking/my-bookings`)
+    - End your active parking session (`POST /api/booking/:id/end`)
+    - View and download your booking pass with QR code
+    - Pay your invoice after a session ends (`POST /api/booking/invoices/:id/pay`)
+
+    The User dashboard shows a hierarchical search widget. After booking, a **Booking Pass** appears as an overlay with your slot, facility, entry time, rate, and a scannable QR code.
+  </Tab>
+</Tabs>
+
+## Permissions matrix
+
+| Action | Super Admin | Admin | End User |
+|---|---|---|---|
+| Manage Cities & Areas | Yes | No | No |
+| Create Admin accounts | Yes | No | No |
+| Activate / deactivate users | Yes | No | No |
+| Add / edit facilities | Yes | Yes (own only) | No |
+| Add / edit floors | Yes | Yes (own only) | No |
+| Add / edit slots | Yes | Yes (own only) | No |
+| Book slots | No | No | Yes |
+| View all bookings (system-wide) | Yes | No | No |
+| View own bookings | No | No | Yes |
+| View facility analytics | Yes | Yes (own only) | No |
+| Generate invoices | Yes | Yes | Auto on session end |
+| Pay invoices | No | No | Yes |
+
+<Note>
+  The default Super Admin credentials for a fresh install are `superadmin@parking.com`. Change this password immediately after your first login.
+</Note>
+
+## Role assignment
+
+Roles are set when an account is created and are not editable through the UI after creation.
+
+- **End User** — any visitor can self-register. The `role` field defaults to `end_user` if omitted from `POST /api/auth/register`.
+- **Admin** — only a Super Admin can create an Admin account via `POST /api/auth/admin`. The role is hardcoded to `admin` for this endpoint.
+- **Super Admin** — seeded directly into the database on first install. There is no API endpoint to create additional Super Admins.
+
+```json
+// POST /api/auth/register — create an End User
+{
+  "email": "driver@example.com",
+  "password": "your-password",
+  "first_name": "Jane",
+  "last_name": "Doe",
+  "phone": "+1-555-0100"
+}
+```
+
+```json
+// POST /api/auth/admin — create an Admin (Super Admin only)
+{
+  "email": "manager@parkingco.com",
+  "password": "secure-password",
+  "first_name": "Alex",
+  "last_name": "Smith"
+}
+```

@@ -1,0 +1,159 @@
+---
+title: "Database Setup"
+description: "Create the PostgreSQL database, apply the schema, and understand the data model for the Automated Parking System."
+---
+
+The APS uses PostgreSQL as its primary data store. The full schema — including tables, enums, indexes, triggers, views, and stored functions — is defined in a single file: `database/schema.sql`.
+
+<Info>
+PostgreSQL v14 or higher is required. The schema uses features such as `generate_series`, `COALESCE`, PL/pgSQL functions, and `DECIMAL` precision types.
+</Info>
+
+## Setup steps
+
+<Steps>
+  <Step title="Connect to PostgreSQL">
+    Open a `psql` session as the `postgres` superuser:
+
+    ```bash
+    sudo -u postgres psql
+    ```
+  </Step>
+
+  <Step title="Create the database and user">
+    Run the following SQL commands inside the `psql` prompt:
+
+    ```sql
+    CREATE DATABASE parking_system;
+    CREATE USER parking_admin WITH PASSWORD 'your_secure_password';
+    GRANT ALL PRIVILEGES ON DATABASE parking_system TO parking_admin;
+    \q
+    ```
+
+    <Note>
+    Replace `your_secure_password` with a strong password and use the same value for `DATABASE_URL` in your backend `.env` file.
+    </Note>
+  </Step>
+
+  <Step title="Apply the schema">
+    From the `database/` directory, run `schema.sql` against the new database:
+
+    ```bash
+    psql -U parking_admin -d parking_system -f schema.sql
+    ```
+
+    This single command creates all tables, enums, indexes, triggers, the search view, the `conclude_booking` function, and loads the seed data.
+  </Step>
+
+  <Step title="Verify the setup">
+    Reconnect and confirm the tables were created:
+
+    ```bash
+    psql -U parking_admin -d parking_system
+    ```
+
+    ```sql
+    \dt
+    ```
+
+    You should see eight tables: `users`, `cities`, `areas`, `parking_facilities`, `parking_floors`, `parking_slots`, `bookings`, and `invoices`.
+  </Step>
+</Steps>
+
+## Database schema
+
+The schema models a five-level hierarchy: **City → Area → Facility → Floor → Slot**.
+
+### Enums
+
+Three custom enum types are defined:
+
+| Type | Values |
+|---|---|
+| `user_role` | `super_admin`, `admin`, `end_user` |
+| `slot_status` | `available`, `occupied`, `maintenance` |
+| `booking_status` | `active`, `completed`, `cancelled` |
+
+### Tables
+
+| Table | Description |
+|---|---|
+| `users` | User accounts. Each row carries a `role` (`super_admin`, `admin`, or `end_user`), a bcrypt `password_hash`, and contact fields. |
+| `cities` | Top-level geographic groupings (e.g., New York). Each city has a unique URL-friendly `slug`. |
+| `areas` | Sub-regions within a city (e.g., Manhattan). Scoped by `city_id` with a composite unique constraint on `(city_id, name)`. |
+| `parking_facilities` | Physical parking structures. Each facility belongs to an area and has an `owner_id` referencing the admin user who manages it. |
+| `parking_floors` | Floors within a facility. Each floor carries a `price_per_hour` that serves as the base rate for all slots on that floor. |
+| `parking_slots` | Individual parking spaces. Each slot can optionally override the floor price via `slot_price_override`. |
+| `bookings` | Active and historical parking sessions. Stores `actual_price_per_hour` at the time of booking to protect against future price changes. |
+| `invoices` | Generated when a booking is concluded. Contains `invoice_number`, `total_amount`, `duration_hours`, and payment tracking fields. |
+
+### Indexes
+
+The schema creates indexes on all foreign key columns and on `bookings.status` to keep booking queries fast:
+
+```sql
+CREATE INDEX idx_cities_name       ON cities(name);
+CREATE INDEX idx_areas_city        ON areas(city_id);
+CREATE INDEX idx_facilities_area   ON parking_facilities(area_id);
+CREATE INDEX idx_floors_facility   ON parking_floors(facility_id);
+CREATE INDEX idx_slots_floor       ON parking_slots(floor_id);
+CREATE INDEX idx_bookings_user     ON bookings(user_id);
+CREATE INDEX idx_bookings_slot     ON bookings(slot_id);
+CREATE INDEX idx_bookings_status   ON bookings(status);
+```
+
+### Triggers
+
+An `update_updated_at_column()` trigger function automatically sets `updated_at = CURRENT_TIMESTAMP` on every `UPDATE` for the `users`, `parking_facilities`, `parking_floors`, `parking_slots`, and `bookings` tables.
+
+## Views
+
+### `search_parking_view`
+
+This view joins the full hierarchy — city through slot — into a single flat result set optimised for the frontend's slot discovery flow. It only surfaces slots in active facilities and resolves the effective slot price using `COALESCE`:
+
+```sql
+SELECT * FROM search_parking_view
+WHERE city_name = 'New York'
+  AND area_name = 'Manhattan';
+```
+
+The `current_slot_price` column returns `slot_price_override` when set, falling back to the floor's `price_per_hour` otherwise.
+
+## Functions
+
+### `conclude_booking(p_booking_id INTEGER)`
+
+This PL/pgSQL function ends an active booking atomically. It:
+
+1. Verifies the booking is in `active` status.
+2. Sets `end_time` to `CURRENT_TIMESTAMP` and marks the booking `completed`.
+3. Calculates `duration_hours` (ceiling-rounded) and `total_amount`.
+4. Sets the slot's `status` back to `available`.
+5. Inserts a new row into `invoices` with a generated `invoice_number`.
+6. Returns the new invoice ID.
+
+```sql
+SELECT conclude_booking(42);
+```
+
+<Note>
+Because all writes happen inside a single function, the booking, slot status update, and invoice creation are fully atomic — either all succeed or all roll back.
+</Note>
+
+## Seed data
+
+`schema.sql` includes sample data so you can explore the application immediately after setup:
+
+| Category | Records |
+|---|---|
+| Users | `superadmin@parking.com` (super_admin), `admin@parking.com` (admin), `user@parking.com` (end_user) |
+| Cities | New York, Los Angeles |
+| Areas | Manhattan, Brooklyn (New York); Santa Monica, Hollywood (Los Angeles) |
+| Facilities | Manhattan Central Park Parking, Times Square Secure Parking |
+| Floors | Ground Floor ($10/hr), Level 1 ($8/hr) — both in Manhattan Central Park |
+| Slots | 10 slots on the Ground Floor (`G-001` – `G-010`); slots G-001 through G-005 have a `slot_price_override` of $12/hr |
+
+<Warning>
+The seed users share a single bcrypt hash. Change all passwords before exposing the application to a network. Never use seed credentials in production.
+</Warning>

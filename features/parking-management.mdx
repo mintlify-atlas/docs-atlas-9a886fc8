@@ -1,0 +1,256 @@
+---
+title: "Parking management"
+description: "Admins set up and manage their parking facilities through a hierarchy of facilities, floors, and slots. This page explains each layer and how to configure pricing."
+---
+
+As an Admin, your parking infrastructure follows a fixed hierarchy: a **Facility** sits inside an **Area**, which belongs to a **City**. Cities and areas are created by the Super Admin. Once your area exists, you can create facilities, add floors to those facilities, and populate each floor with individual slots.
+
+```
+City
+└── Area
+    └── Facility
+        └── Floor (with price_per_hour)
+            └── Slot (optional slot_price_override)
+```
+
+## Creating a facility
+
+<Steps>
+  <Step title="Confirm your area exists">
+    Before creating a facility, your Super Admin must have already created the city and area you want to operate in. You will need the `area_id` from the Super Admin or from the search endpoints.
+  </Step>
+  <Step title="Create the facility">
+    Send a `POST` request to `/api/parking/facilities`. You must be authenticated as an Admin or Super Admin.
+
+    ```bash
+    POST /api/parking/facilities
+    Authorization: Bearer <your-token>
+    ```
+
+    ```json
+    {
+      "area_id": 3,
+      "name": "Central Plaza Parking",
+      "address": "12 Main Street, Downtown",
+      "description": "Covered multi-level parking next to the mall"
+    }
+    ```
+
+    The `description` field is optional. The facility is assigned to you (`owner_id`) automatically from your JWT token.
+
+    **Response:**
+
+    ```json
+    {
+      "facility": {
+        "id": 7,
+        "area_id": 3,
+        "owner_id": 2,
+        "name": "Central Plaza Parking",
+        "address": "12 Main Street, Downtown",
+        "description": "Covered multi-level parking next to the mall",
+        "is_active": true
+      }
+    }
+    ```
+  </Step>
+  <Step title="Add a floor">
+    Each floor needs a unique `floor_number` within the facility, a human-readable `floor_name`, and a `price_per_hour`. This price becomes the default rate for every slot on the floor.
+
+    ```bash
+    POST /api/parking/facilities/7/floors
+    Authorization: Bearer <your-token>
+    ```
+
+    ```json
+    {
+      "floor_number": 1,
+      "floor_name": "Ground Floor",
+      "price_per_hour": 5.00
+    }
+    ```
+
+    **Response:**
+
+    ```json
+    {
+      "floor": {
+        "id": 12,
+        "facility_id": 7,
+        "floor_number": 1,
+        "floor_name": "Ground Floor",
+        "price_per_hour": 5.0
+      }
+    }
+    ```
+
+    <Tip>Floor numbers must be unique per facility. You can have `floor_number: 0` for a basement level and `floor_number: -1` for a sub-basement.</Tip>
+  </Step>
+  <Step title="Create slots">
+    Add slots to the floor individually or in bulk. See the [slot creation](#slot-creation) section below for both methods.
+  </Step>
+</Steps>
+
+## Slot creation
+
+### Single slot
+
+Create one slot at a time when you need precise control over the slot number or want to set a price override immediately.
+
+```bash
+POST /api/parking/floors/12/slots
+Authorization: Bearer <your-token>
+```
+
+```json
+{
+  "slot_number": "A-001",
+  "slot_price_override": 8.00
+}
+```
+
+`slot_price_override` is optional. If omitted, the slot inherits `price_per_hour` from its floor.
+
+**Response:**
+
+```json
+{
+  "slot": {
+    "id": 45,
+    "floor_id": 12,
+    "slot_number": "A-001",
+    "status": "available",
+    "price_per_hour": 8.0
+  }
+}
+```
+
+### Bulk slot creation
+
+Create multiple slots at once using a prefix and a count. Slots are numbered sequentially with zero-padded three-digit suffixes.
+
+```bash
+POST /api/parking/floors/12/slots/bulk
+Authorization: Bearer <your-token>
+```
+
+```json
+{
+  "prefix": "G",
+  "count": 20
+}
+```
+
+This creates 20 slots named `G-001` through `G-020`. The `prefix` defaults to `"S"` and `count` defaults to `10` if omitted.
+
+**Response:**
+
+```json
+{
+  "slots": [
+    { "id": 46, "floor_id": 12, "slot_number": "G-001", "status": "available", "price_per_hour": 5.0 },
+    { "id": 47, "floor_id": 12, "slot_number": "G-002", "status": "available", "price_per_hour": 5.0 }
+  ],
+  "count": 20
+}
+```
+
+<Note>
+  Bulk-created slots all inherit the floor's `price_per_hour`. You can update individual slots after creation to add a `slot_price_override`.
+</Note>
+
+## Slot price override
+
+By default, every slot on a floor charges the floor's `price_per_hour`. You can set a different rate for specific slots using `slot_price_override` — useful for premium spots (covered, EV charging, accessible) or discounted areas.
+
+```bash
+PUT /api/parking/slots/45
+Authorization: Bearer <your-token>
+```
+
+```json
+{
+  "slot_price_override": 12.00
+}
+```
+
+The effective price shown to users is always `slot_price_override` if it is set, otherwise the floor rate. This logic lives in `ParkingSlot.get_effective_price()`.
+
+<Tip>To remove a price override and revert to the floor rate, set `slot_price_override` to `null`.</Tip>
+
+## Slot statuses
+
+Each slot has one of three statuses:
+
+| Status | Meaning |
+|---|---|
+| `available` | The slot is empty and can be booked |
+| `occupied` | An active booking holds this slot |
+| `maintenance` | The slot is temporarily out of service |
+
+The system automatically transitions a slot from `available` → `occupied` when a booking is created, and back to `available` when the booking ends. You can manually set a slot to `maintenance` to take it out of service.
+
+```bash
+PUT /api/parking/slots/45
+Authorization: Bearer <your-token>
+```
+
+```json
+{
+  "status": "maintenance"
+}
+```
+
+<Warning>
+  Setting a slot to `maintenance` does not automatically end any active booking on that slot. Resolve active bookings before changing the status.
+</Warning>
+
+## Facility analytics
+
+The analytics endpoint returns a real-time performance summary for a single facility.
+
+```bash
+GET /api/parking/facilities/7/analytics
+Authorization: Bearer <your-token>
+```
+
+**Response:**
+
+```json
+{
+  "analytics": {
+    "total_bookings": 342,
+    "active_bookings": 14,
+    "today_revenue": 187.50,
+    "occupancy_rate": 58.33,
+    "total_slots": 24
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `total_bookings` | All-time bookings across every floor in this facility |
+| `active_bookings` | Bookings with status `active` right now |
+| `today_revenue` | Sum of `total_amount` for bookings that ended today (UTC) |
+| `occupancy_rate` | `active_bookings / total_slots × 100`, rounded to two decimal places |
+| `total_slots` | Count of all slots across all floors |
+
+The Admin dashboard **Analytics** tab displays these metrics as cards. Use the facility selector dropdown to switch between your facilities.
+
+## Updating a facility
+
+You can change the `name`, `address`, `description`, or `is_active` status of a facility at any time.
+
+```bash
+PUT /api/parking/facilities/7
+Authorization: Bearer <your-token>
+```
+
+```json
+{
+  "is_active": false
+}
+```
+
+Setting `is_active` to `false` marks the facility as inactive in listings. It does not cancel existing active bookings.

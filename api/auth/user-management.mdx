@@ -1,0 +1,298 @@
+---
+title: "User Management"
+description: "Create admin accounts, list users, and manage account status. Requires the Super Admin role."
+---
+
+<Warning>
+  All endpoints on this page require the **Super Admin** role. Requests from users with any other
+  role — including `admin` — will receive a `403 Forbidden` response.
+</Warning>
+
+---
+
+## Create admin account
+
+**`POST /api/auth/admin`**
+
+Creates a new account with the `admin` role.
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Super Admin Bearer token. Format: `Bearer <access_token>`.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="email" type="string" required>
+  Email address for the new admin account. Must be unique.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Password for the new admin account.
+</ParamField>
+
+<ParamField body="first_name" type="string" required>
+  First name of the admin user.
+</ParamField>
+
+<ParamField body="last_name" type="string" required>
+  Last name of the admin user.
+</ParamField>
+
+<ParamField body="phone" type="string">
+  Phone number of the admin user.
+</ParamField>
+
+### Response
+
+#### 201 — Created
+
+<ResponseField name="message" type="string">
+  Confirmation message: `"Admin account created successfully"`.
+</ResponseField>
+
+<ResponseField name="user" type="object">
+  The newly created admin user object.
+  <Expandable title="user properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier for the user.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      The admin's email address.
+    </ResponseField>
+    <ResponseField name="first_name" type="string">
+      The admin's first name.
+    </ResponseField>
+    <ResponseField name="last_name" type="string">
+      The admin's last name.
+    </ResponseField>
+    <ResponseField name="phone" type="string">
+      The admin's phone number. `null` if not provided.
+    </ResponseField>
+    <ResponseField name="role" type="string">
+      Always `"admin"` for accounts created via this endpoint.
+    </ResponseField>
+    <ResponseField name="is_active" type="boolean">
+      Whether the account is active. Defaults to `true` on creation.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `400`  | A required field is missing from the request body. |
+| `403`  | The authenticated user is not a Super Admin. |
+| `409`  | The email address is already registered. |
+
+### Example
+
+```bash
+curl --request POST \
+  --url http://localhost:5000/api/auth/admin \
+  --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "email": "admin@example.com",
+    "password": "adminpassword",
+    "first_name": "Alice",
+    "last_name": "Smith",
+    "phone": "+1987654321"
+  }'
+```
+
+```json
+{
+  "message": "Admin account created successfully",
+  "user": {
+    "id": 10,
+    "email": "admin@example.com",
+    "first_name": "Alice",
+    "last_name": "Smith",
+    "phone": "+1987654321",
+    "role": "admin",
+    "is_active": true
+  }
+}
+```
+
+---
+
+## List all users
+
+**`GET /api/auth/users`**
+
+Returns a list of all registered users.
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Super Admin Bearer token. Format: `Bearer <access_token>`.
+</ParamField>
+
+### Response
+
+#### 200 — OK
+
+<ResponseField name="users" type="object[]">
+  Array of all user objects in the system.
+  <Expandable title="user properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier for the user.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      The user's email address.
+    </ResponseField>
+    <ResponseField name="first_name" type="string">
+      The user's first name.
+    </ResponseField>
+    <ResponseField name="last_name" type="string">
+      The user's last name.
+    </ResponseField>
+    <ResponseField name="phone" type="string">
+      The user's phone number. `null` if not set.
+    </ResponseField>
+    <ResponseField name="role" type="string">
+      The user's role: `end_user`, `admin`, or `super_admin`.
+    </ResponseField>
+    <ResponseField name="is_active" type="boolean">
+      Whether the account is active.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `403`  | The authenticated user is not a Super Admin. |
+
+### Example
+
+```bash
+curl --request GET \
+  --url http://localhost:5000/api/auth/users \
+  --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+```
+
+```json
+{
+  "users": [
+    {
+      "id": 1,
+      "email": "superadmin@example.com",
+      "first_name": "Super",
+      "last_name": "Admin",
+      "phone": null,
+      "role": "super_admin",
+      "is_active": true
+    },
+    {
+      "id": 42,
+      "email": "jane.doe@example.com",
+      "first_name": "Jane",
+      "last_name": "Doe",
+      "phone": "+1234567890",
+      "role": "end_user",
+      "is_active": true
+    }
+  ]
+}
+```
+
+---
+
+## Toggle user active status
+
+**`PATCH /api/auth/users/:id/status`**
+
+Activates or deactivates a user account by its ID.
+
+<Note>
+  A Super Admin cannot deactivate their own account. Attempting to do so returns a `400` error.
+</Note>
+
+### Path parameters
+
+<ParamField path="id" type="integer" required>
+  The numeric ID of the user whose status you want to change.
+</ParamField>
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Super Admin Bearer token. Format: `Bearer <access_token>`.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="is_active" type="boolean" required>
+  Set to `true` to activate the account or `false` to deactivate it.
+</ParamField>
+
+### Response
+
+#### 200 — OK
+
+<ResponseField name="user" type="object">
+  The updated user object reflecting the new status.
+  <Expandable title="user properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier for the user.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      The user's email address.
+    </ResponseField>
+    <ResponseField name="first_name" type="string">
+      The user's first name.
+    </ResponseField>
+    <ResponseField name="last_name" type="string">
+      The user's last name.
+    </ResponseField>
+    <ResponseField name="phone" type="string">
+      The user's phone number. `null` if not set.
+    </ResponseField>
+    <ResponseField name="role" type="string">
+      The user's role: `end_user`, `admin`, or `super_admin`.
+    </ResponseField>
+    <ResponseField name="is_active" type="boolean">
+      The updated active status.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `400`  | The target user is the currently authenticated Super Admin (self-deactivation is not allowed). |
+| `403`  | The authenticated user is not a Super Admin. |
+| `404`  | No user found with the given ID. |
+
+### Example
+
+```bash
+curl --request PATCH \
+  --url http://localhost:5000/api/auth/users/42/status \
+  --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "is_active": false
+  }'
+```
+
+```json
+{
+  "user": {
+    "id": 42,
+    "email": "jane.doe@example.com",
+    "first_name": "Jane",
+    "last_name": "Doe",
+    "phone": "+1234567890",
+    "role": "end_user",
+    "is_active": false
+  }
+}
+```

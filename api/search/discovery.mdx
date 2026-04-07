@@ -1,0 +1,332 @@
+---
+title: "Parking Discovery"
+description: "Public endpoints for browsing cities, areas, facilities, floors, and individual slots to find available parking."
+---
+
+All search endpoints are **public** — no authentication required.
+
+Use the hierarchical drill-down flow below to guide users from a broad city search down to a specific bookable slot.
+
+<Steps>
+  <Step title="Find a city">
+    Call `GET /api/search/cities` to list all cities. Use the `q` parameter to filter by name.
+  </Step>
+  <Step title="Browse areas">
+    Call `GET /api/search/cities/:city_id/areas` to list neighbourhoods or districts within the chosen city.
+  </Step>
+  <Step title="Discover facilities">
+    Call `GET /api/search/areas/:area_id/facilities` to list active parking facilities in the area.
+  </Step>
+  <Step title="Check floors">
+    Call `GET /api/search/facilities/:facility_id/floors` to list floors with available slot counts.
+  </Step>
+  <Step title="View available slots">
+    Call `GET /api/search/floors/:floor_id/slots` (optionally filtered by `status=available`) to see individual slots and their hourly rates.
+  </Step>
+  <Step title="Inspect a slot">
+    Call `GET /api/search/slots/:slot_id` for full context on a specific slot before booking.
+  </Step>
+</Steps>
+
+Once you have a `slot_id`, pass it to [`POST /api/booking/book`](/api/booking/create-end#book-a-parking-slot) to create a booking.
+
+---
+
+## List cities
+
+`GET /api/search/cities`
+
+Returns all cities. Filter by name using the `q` parameter.
+
+### Query parameters
+
+<ParamField query="q" type="string">
+  Case-insensitive substring filter on the city name. Omit to return all cities.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="cities" type="object[]">
+  <Expandable title="properties">
+    <ResponseField name="id" type="integer">City ID.</ResponseField>
+    <ResponseField name="name" type="string">City name.</ResponseField>
+    <ResponseField name="slug" type="string">URL-friendly slug (e.g. `mumbai`).</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL (all cities)
+curl --request GET \
+  --url http://localhost:5000/api/search/cities
+```
+
+```bash cURL (filter by name)
+curl --request GET \
+  --url 'http://localhost:5000/api/search/cities?q=mum'
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "cities": [
+    { "id": 1, "name": "Mumbai", "slug": "mumbai" },
+    { "id": 2, "name": "Delhi", "slug": "delhi" }
+  ]
+}
+```
+
+---
+
+## List areas in a city
+
+`GET /api/search/cities/:city_id/areas`
+
+Returns all areas (neighbourhoods or districts) within a city.
+
+### Path parameters
+
+<ParamField path="city_id" type="integer" required>
+  ID of the city.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="areas" type="object[]">
+  <Expandable title="properties">
+    <ResponseField name="id" type="integer">Area ID.</ResponseField>
+    <ResponseField name="city_id" type="integer">Parent city ID.</ResponseField>
+    <ResponseField name="name" type="string">Area name.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/search/cities/1/areas
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "areas": [
+    { "id": 5, "city_id": 1, "name": "Andheri" },
+    { "id": 6, "city_id": 1, "name": "Bandra" }
+  ]
+}
+```
+
+---
+
+## List facilities in an area
+
+`GET /api/search/areas/:area_id/facilities`
+
+Returns all **active** parking facilities in an area. Inactive facilities are excluded automatically.
+
+### Path parameters
+
+<ParamField path="area_id" type="integer" required>
+  ID of the area.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="facilities" type="object[]">
+  <Expandable title="properties">
+    <ResponseField name="id" type="integer">Facility ID.</ResponseField>
+    <ResponseField name="area_id" type="integer">Parent area ID.</ResponseField>
+    <ResponseField name="owner_id" type="integer">User ID of the facility owner.</ResponseField>
+    <ResponseField name="name" type="string">Facility name.</ResponseField>
+    <ResponseField name="address" type="string">Full street address.</ResponseField>
+    <ResponseField name="description" type="string">Optional description of the facility.</ResponseField>
+    <ResponseField name="is_active" type="boolean">Always `true` in this response.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/search/areas/5/facilities
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "facilities": [
+    {
+      "id": 12,
+      "area_id": 5,
+      "owner_id": 2,
+      "name": "Central Park Parking",
+      "address": "123 Main Street, Andheri West",
+      "description": "Multi-level secure parking with CCTV",
+      "is_active": true
+    }
+  ]
+}
+```
+
+---
+
+## List floors in a facility
+
+`GET /api/search/facilities/:facility_id/floors`
+
+Returns all floors in a facility ordered by `floor_number`. Each floor includes a live count of available and total slots.
+
+### Path parameters
+
+<ParamField path="facility_id" type="integer" required>
+  ID of the facility.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="floors" type="object[]">
+  <Expandable title="properties">
+    <ResponseField name="id" type="integer">Floor ID.</ResponseField>
+    <ResponseField name="facility_id" type="integer">Parent facility ID.</ResponseField>
+    <ResponseField name="floor_number" type="integer">Numeric floor level.</ResponseField>
+    <ResponseField name="floor_name" type="string">Display name (e.g. `Ground Floor`).</ResponseField>
+    <ResponseField name="price_per_hour" type="number">Default hourly rate for slots on this floor. Individual slots may override this.</ResponseField>
+    <ResponseField name="available_slots" type="integer">Number of slots currently with status `available`.</ResponseField>
+    <ResponseField name="total_slots" type="integer">Total number of slots on this floor.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/search/facilities/12/floors
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "floors": [
+    {
+      "id": 8,
+      "facility_id": 12,
+      "floor_number": 0,
+      "floor_name": "Ground Floor",
+      "price_per_hour": 50.0,
+      "available_slots": 14,
+      "total_slots": 20
+    },
+    {
+      "id": 9,
+      "facility_id": 12,
+      "floor_number": 1,
+      "floor_name": "First Floor",
+      "price_per_hour": 40.0,
+      "available_slots": 20,
+      "total_slots": 20
+    }
+  ]
+}
+```
+
+---
+
+## List slots on a floor
+
+`GET /api/search/floors/:floor_id/slots`
+
+Returns all slots on a floor, ordered by slot number. Filter by `status` to show only available slots.
+
+### Path parameters
+
+<ParamField path="floor_id" type="integer" required>
+  ID of the floor.
+</ParamField>
+
+### Query parameters
+
+<ParamField query="status" type="string">
+  Filter by slot status. One of `available`, `occupied`, or `maintenance`. Omit to return all slots.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="slots" type="object[]">
+  <Expandable title="properties">
+    <ResponseField name="id" type="integer">Slot ID. Use this as `slot_id` when creating a booking.</ResponseField>
+    <ResponseField name="floor_id" type="integer">Parent floor ID.</ResponseField>
+    <ResponseField name="slot_number" type="string">Human-readable slot identifier (e.g. `A-07`).</ResponseField>
+    <ResponseField name="status" type="string">`available`, `occupied`, or `maintenance`.</ResponseField>
+    <ResponseField name="price_per_hour" type="number">Effective hourly rate (slot-level override takes precedence over the floor rate).</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL (all slots)
+curl --request GET \
+  --url http://localhost:5000/api/search/floors/8/slots
+```
+
+```bash cURL (available slots only)
+curl --request GET \
+  --url 'http://localhost:5000/api/search/floors/8/slots?status=available'
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "slots": [
+    { "id": 101, "floor_id": 8, "slot_number": "A-01", "status": "available", "price_per_hour": 50.0 },
+    { "id": 102, "floor_id": 8, "slot_number": "A-02", "status": "occupied",  "price_per_hour": 50.0 },
+    { "id": 103, "floor_id": 8, "slot_number": "A-03", "status": "available", "price_per_hour": 60.0 }
+  ]
+}
+```
+
+---
+
+## Get slot details
+
+`GET /api/search/slots/:slot_id`
+
+Returns full context for a single slot: the slot itself plus its parent floor, facility, area, and city.
+
+### Path parameters
+
+<ParamField path="slot_id" type="integer" required>
+  ID of the slot.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="slot" type="object">Slot record (`id`, `floor_id`, `slot_number`, `status`, `price_per_hour`).</ResponseField>
+<ResponseField name="floor" type="object">Floor record (`id`, `facility_id`, `floor_number`, `floor_name`, `price_per_hour`).</ResponseField>
+<ResponseField name="facility" type="object">Facility record (`id`, `area_id`, `owner_id`, `name`, `address`, `description`, `is_active`).</ResponseField>
+<ResponseField name="area" type="object">Area record (`id`, `city_id`, `name`).</ResponseField>
+<ResponseField name="city" type="object">City record (`id`, `name`, `slug`).</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/search/slots/101
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "slot": { "id": 101, "floor_id": 8, "slot_number": "A-01", "status": "available", "price_per_hour": 50.0 },
+  "floor": { "id": 8, "facility_id": 12, "floor_number": 0, "floor_name": "Ground Floor", "price_per_hour": 50.0 },
+  "facility": { "id": 12, "area_id": 5, "owner_id": 2, "name": "Central Park Parking", "address": "123 Main Street, Andheri West", "description": "Multi-level secure parking with CCTV", "is_active": true },
+  "area": { "id": 5, "city_id": 1, "name": "Andheri" },
+  "city": { "id": 1, "name": "Mumbai", "slug": "mumbai" }
+}
+```

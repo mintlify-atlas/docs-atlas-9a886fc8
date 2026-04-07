@@ -1,0 +1,480 @@
+---
+title: "Floors & Slots"
+description: "Manage floors and individual parking slots within a facility."
+---
+
+Floors subdivide a facility into levels. Each floor has a base `price_per_hour` that applies to all its slots by default. Individual slots can override this price with a `slot_price_override`.
+
+<Tip>
+  Use the bulk slot creation endpoint to populate a new floor quickly. A single request can create dozens of sequentially numbered slots in one step.
+</Tip>
+
+---
+
+## Floors
+
+### Create a floor
+
+**`POST /api/parking/facilities/:facility_id/floors`**
+
+<Info>Requires an Admin token. Only the facility owner or a Super Admin can create floors.</Info>
+
+Adds a new floor to an existing facility. The `floor_number` must be unique within the facility.
+
+#### Path parameters
+
+<ParamField path="facility_id" type="integer" required>
+  The ID of the facility to add the floor to.
+</ParamField>
+
+#### Body parameters
+
+<ParamField body="floor_number" type="integer" required>
+  The numeric level of the floor (e.g., `1` for ground floor, `2` for first upper level). Must be unique within the facility.
+</ParamField>
+
+<ParamField body="floor_name" type="string" required>
+  A human-readable label for the floor (e.g., `"Ground Floor"`, `"Level 2"`).
+</ParamField>
+
+<ParamField body="price_per_hour" type="number" required>
+  The default hourly rate for all slots on this floor, in the system currency. Individual slots can override this value.
+</ParamField>
+
+#### Response
+
+##### 201 — Created
+
+<ResponseField name="floor" type="object">
+  The newly created floor.
+  <Expandable title="floor properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier.
+    </ResponseField>
+    <ResponseField name="facility_id" type="integer">
+      The ID of the parent facility.
+    </ResponseField>
+    <ResponseField name="floor_number" type="integer">
+      The numeric level of the floor.
+    </ResponseField>
+    <ResponseField name="floor_name" type="string">
+      The human-readable floor label.
+    </ResponseField>
+    <ResponseField name="price_per_hour" type="number">
+      The default hourly rate for slots on this floor.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+##### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `400`  | One or more required fields (`floor_number`, `floor_name`, `price_per_hour`) are missing. |
+| `403`  | The authenticated user is not the facility owner or a Super Admin. |
+| `404`  | No facility exists with the given `facility_id`. |
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost:5000/api/parking/facilities/7/floors \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "floor_number": 1,
+    "floor_name": "Ground Floor",
+    "price_per_hour": 5.00
+  }'
+```
+
+</CodeGroup>
+
+```json
+{
+  "floor": {
+    "id": 4,
+    "facility_id": 7,
+    "floor_number": 1,
+    "floor_name": "Ground Floor",
+    "price_per_hour": 5.0
+  }
+}
+```
+
+---
+
+### Update a floor
+
+**`PUT /api/parking/floors/:id`**
+
+<Info>Requires an Admin token. Only the facility owner or a Super Admin can update a floor.</Info>
+
+Updates the name or hourly rate of an existing floor. Send only the fields you want to change.
+
+#### Path parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the floor to update.
+</ParamField>
+
+#### Body parameters
+
+<ParamField body="floor_name" type="string">
+  A new human-readable label for the floor.
+</ParamField>
+
+<ParamField body="price_per_hour" type="number">
+  A new default hourly rate for slots on this floor.
+</ParamField>
+
+<Warning>
+  Changing `price_per_hour` updates the floor default but does not affect slots that have a `slot_price_override` set — those slots retain their individual price.
+</Warning>
+
+#### Response
+
+##### 200 — OK
+
+<ResponseField name="floor" type="object">
+  The updated floor object. Contains the same fields as the create response.
+</ResponseField>
+
+##### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `403`  | The authenticated user is not the facility owner or a Super Admin. |
+| `404`  | No floor exists with the given `id`. |
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request PUT \
+  --url http://localhost:5000/api/parking/floors/4 \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "price_per_hour": 6.50
+  }'
+```
+
+</CodeGroup>
+
+---
+
+## Slots
+
+Each slot belongs to a floor and inherits the floor's `price_per_hour` unless a `slot_price_override` is set on the slot itself. The `price_per_hour` field returned on a slot always reflects the **effective price** — the override if present, otherwise the floor rate.
+
+### List slots for a floor
+
+**`GET /api/parking/floors/:id/slots`**
+
+<Info>Requires an Admin token.</Info>
+
+Returns all slots for the specified floor, ordered by slot number.
+
+#### Path parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the floor.
+</ParamField>
+
+#### Response
+
+##### 200 — OK
+
+<ResponseField name="slots" type="array">
+  List of slots on this floor.
+  <Expandable title="slot properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier.
+    </ResponseField>
+    <ResponseField name="floor_id" type="integer">
+      The ID of the parent floor.
+    </ResponseField>
+    <ResponseField name="slot_number" type="string">
+      The slot identifier (e.g., `"A-001"`).
+    </ResponseField>
+    <ResponseField name="status" type="string">
+      Current slot status: `available`, `occupied`, or `maintenance`.
+    </ResponseField>
+    <ResponseField name="price_per_hour" type="number">
+      The effective hourly rate. Reflects `slot_price_override` if set, otherwise the floor's `price_per_hour`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/parking/floors/4/slots \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+</CodeGroup>
+
+```json
+{
+  "slots": [
+    {
+      "id": 21,
+      "floor_id": 4,
+      "slot_number": "S-001",
+      "status": "available",
+      "price_per_hour": 5.0
+    },
+    {
+      "id": 22,
+      "floor_id": 4,
+      "slot_number": "S-002",
+      "status": "occupied",
+      "price_per_hour": 5.0
+    }
+  ]
+}
+```
+
+---
+
+### Create a slot
+
+**`POST /api/parking/floors/:floor_id/slots`**
+
+<Info>Requires an Admin token. Only the facility owner or a Super Admin can create slots.</Info>
+
+Creates a single parking slot on the specified floor.
+
+#### Path parameters
+
+<ParamField path="floor_id" type="integer" required>
+  The ID of the floor on which to create the slot.
+</ParamField>
+
+#### Body parameters
+
+<ParamField body="slot_number" type="string" required>
+  A unique identifier for the slot within the floor (e.g., `"A-001"`, `"VIP-1"`). Must be unique within the floor.
+</ParamField>
+
+<ParamField body="slot_price_override" type="number">
+  An optional per-slot hourly rate. When set, this takes precedence over the floor's `price_per_hour`. Useful for premium or discounted spots.
+</ParamField>
+
+#### Response
+
+##### 201 — Created
+
+<ResponseField name="slot" type="object">
+  The newly created slot.
+  <Expandable title="slot properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier.
+    </ResponseField>
+    <ResponseField name="floor_id" type="integer">
+      The ID of the parent floor.
+    </ResponseField>
+    <ResponseField name="slot_number" type="string">
+      The slot identifier.
+    </ResponseField>
+    <ResponseField name="status" type="string">
+      Initial status: `available`.
+    </ResponseField>
+    <ResponseField name="price_per_hour" type="number">
+      The effective hourly rate. Reflects the override if provided, otherwise the floor rate.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+##### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `400`  | `slot_number` is missing. |
+| `403`  | The authenticated user is not the facility owner or a Super Admin. |
+| `404`  | No floor exists with the given `floor_id`. |
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost:5000/api/parking/floors/4/slots \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "slot_number": "VIP-1",
+    "slot_price_override": 12.00
+  }'
+```
+
+</CodeGroup>
+
+```json
+{
+  "slot": {
+    "id": 55,
+    "floor_id": 4,
+    "slot_number": "VIP-1",
+    "status": "available",
+    "price_per_hour": 12.0
+  }
+}
+```
+
+---
+
+### Bulk create slots
+
+**`POST /api/parking/floors/:floor_id/slots/bulk`**
+
+<Info>Requires an Admin token. Only the facility owner or a Super Admin can bulk-create slots.</Info>
+
+Creates multiple slots on a floor in a single request. Slots are named using a `prefix` and a zero-padded counter: `{prefix}-001`, `{prefix}-002`, and so on up to `{prefix}-{count}`.
+
+<Tip>
+  Bulk creation is the fastest way to set up a new floor. For a 50-slot floor with the default prefix, one request generates `S-001` through `S-050`. You can always add individually named slots (such as VIP spots) afterwards using the single-slot endpoint.
+</Tip>
+
+#### Path parameters
+
+<ParamField path="floor_id" type="integer" required>
+  The ID of the floor on which to create the slots.
+</ParamField>
+
+#### Body parameters
+
+<ParamField body="prefix" type="string" default="S">
+  The label prefix for generated slot numbers (e.g., `"A"` produces `A-001`, `A-002`, …).
+</ParamField>
+
+<ParamField body="count" type="integer" default="10">
+  How many slots to create. Defaults to `10` if omitted or invalid.
+</ParamField>
+
+#### Response
+
+##### 201 — Created
+
+<ResponseField name="slots" type="array">
+  The list of created slot objects. Each slot has the same shape as the single-slot create response.
+</ResponseField>
+
+<ResponseField name="count" type="integer">
+  The number of slots created.
+</ResponseField>
+
+##### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `403`  | The authenticated user is not the facility owner or a Super Admin. |
+| `404`  | No floor exists with the given `floor_id`. |
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost:5000/api/parking/floors/4/slots/bulk \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "prefix": "A",
+    "count": 5
+  }'
+```
+
+</CodeGroup>
+
+```json
+{
+  "slots": [
+    { "id": 60, "floor_id": 4, "slot_number": "A-001", "status": "available", "price_per_hour": 5.0 },
+    { "id": 61, "floor_id": 4, "slot_number": "A-002", "status": "available", "price_per_hour": 5.0 },
+    { "id": 62, "floor_id": 4, "slot_number": "A-003", "status": "available", "price_per_hour": 5.0 },
+    { "id": 63, "floor_id": 4, "slot_number": "A-004", "status": "available", "price_per_hour": 5.0 },
+    { "id": 64, "floor_id": 4, "slot_number": "A-005", "status": "available", "price_per_hour": 5.0 }
+  ],
+  "count": 5
+}
+```
+
+---
+
+### Update a slot
+
+**`PUT /api/parking/slots/:id`**
+
+<Info>Requires an Admin token. Only the facility owner or a Super Admin can update a slot.</Info>
+
+Updates the price override or status of an existing slot. Send only the fields you want to change.
+
+#### Path parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the slot to update.
+</ParamField>
+
+#### Body parameters
+
+<ParamField body="slot_price_override" type="number">
+  Override the floor's hourly rate for this specific slot. Set to `null` to remove the override and revert to the floor rate.
+</ParamField>
+
+<ParamField body="status" type="string">
+  The new status for the slot. Accepted values: `available`, `occupied`, `maintenance`.
+</ParamField>
+
+#### Response
+
+##### 200 — OK
+
+<ResponseField name="slot" type="object">
+  The updated slot object. Contains the same fields as the create response.
+</ResponseField>
+
+##### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `403`  | The authenticated user is not the facility owner or a Super Admin. |
+| `404`  | No slot exists with the given `id`. |
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request PUT \
+  --url http://localhost:5000/api/parking/slots/21 \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "status": "maintenance"
+  }'
+```
+
+</CodeGroup>
+
+```json
+{
+  "slot": {
+    "id": 21,
+    "floor_id": 4,
+    "slot_number": "S-001",
+    "status": "maintenance",
+    "price_per_hour": 5.0
+  }
+}
+```

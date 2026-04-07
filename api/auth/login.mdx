@@ -1,0 +1,174 @@
+---
+title: "Login"
+description: "Authenticate a user and receive a JWT access token."
+---
+
+Authenticate with an email and password. Returns a JWT access token to use in subsequent requests.
+This is a public endpoint — no authentication is required.
+
+## Login
+
+**`POST /api/auth/login`**
+
+### Body parameters
+
+<ParamField body="email" type="string" required>
+  The user's email address.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The user's password.
+</ParamField>
+
+### Response
+
+#### 200 — OK
+
+<ResponseField name="access_token" type="string">
+  A signed JWT token. Include this value in the `Authorization` header of protected requests.
+</ResponseField>
+
+<ResponseField name="user" type="object">
+  The authenticated user's profile.
+  <Expandable title="user properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier for the user.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      The user's email address.
+    </ResponseField>
+    <ResponseField name="first_name" type="string">
+      The user's first name.
+    </ResponseField>
+    <ResponseField name="last_name" type="string">
+      The user's last name.
+    </ResponseField>
+    <ResponseField name="phone" type="string">
+      The user's phone number. `null` if not set.
+    </ResponseField>
+    <ResponseField name="role" type="string">
+      The user's role: `end_user`, `admin`, or `super_admin`.
+    </ResponseField>
+    <ResponseField name="is_active" type="boolean">
+      Whether the account is active.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `400`  | Email or password is missing from the request body. |
+| `401`  | Credentials are invalid, or the account is inactive. |
+
+### Example
+
+```bash
+curl --request POST \
+  --url http://localhost:5000/api/auth/login \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "email": "jane.doe@example.com",
+    "password": "securepassword"
+  }'
+```
+
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": 42,
+    "email": "jane.doe@example.com",
+    "first_name": "Jane",
+    "last_name": "Doe",
+    "phone": "+1234567890",
+    "role": "end_user",
+    "is_active": true
+  }
+}
+```
+
+<Note>
+  Include the returned `access_token` in the `Authorization` header of every protected request:
+
+  ```
+  Authorization: Bearer <access_token>
+  ```
+
+  Tokens are signed JWTs. Store them securely and do not expose them in client-side code or logs.
+</Note>
+
+---
+
+## Get current user
+
+**`GET /api/auth/me`**
+
+Returns the profile of the currently authenticated user. Requires a valid Bearer token.
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token obtained from `POST /api/auth/login`. Format: `Bearer <access_token>`.
+</ParamField>
+
+### Response
+
+#### 200 — OK
+
+<ResponseField name="user" type="object">
+  The authenticated user's profile.
+  <Expandable title="user properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier for the user.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      The user's email address.
+    </ResponseField>
+    <ResponseField name="first_name" type="string">
+      The user's first name.
+    </ResponseField>
+    <ResponseField name="last_name" type="string">
+      The user's last name.
+    </ResponseField>
+    <ResponseField name="phone" type="string">
+      The user's phone number. `null` if not set.
+    </ResponseField>
+    <ResponseField name="role" type="string">
+      The user's role: `end_user`, `admin`, or `super_admin`.
+    </ResponseField>
+    <ResponseField name="is_active" type="boolean">
+      Whether the account is active.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `401`  | Missing or invalid token. |
+| `404`  | The user associated with the token no longer exists. |
+
+### Example
+
+```bash
+curl --request GET \
+  --url http://localhost:5000/api/auth/me \
+  --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+```
+
+```json
+{
+  "user": {
+    "id": 42,
+    "email": "jane.doe@example.com",
+    "first_name": "Jane",
+    "last_name": "Doe",
+    "phone": "+1234567890",
+    "role": "end_user",
+    "is_active": true
+  }
+}
+```

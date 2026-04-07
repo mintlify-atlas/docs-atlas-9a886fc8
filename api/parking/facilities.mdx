@@ -1,0 +1,385 @@
+---
+title: "Facilities"
+description: "Create and manage parking facilities — physical structures owned by Admins within a geographic area."
+---
+
+A parking facility is a physical parking structure registered by an Admin. Each facility belongs to an area and is associated with the Admin account that created it. Facilities contain floors, which in turn contain individual parking slots.
+
+---
+
+## Create a facility
+
+**`POST /api/parking/facilities`**
+
+<Info>Requires an Admin token. The authenticated Admin becomes the owner of the facility.</Info>
+
+Creates a new parking facility in the specified area.
+
+### Body parameters
+
+<ParamField body="area_id" type="integer" required>
+  The ID of the area where the facility is located.
+</ParamField>
+
+<ParamField body="name" type="string" required>
+  The facility name.
+</ParamField>
+
+<ParamField body="address" type="string" required>
+  The physical address of the facility.
+</ParamField>
+
+<ParamField body="description" type="string">
+  An optional description of the facility.
+</ParamField>
+
+### Response
+
+#### 201 — Created
+
+<ResponseField name="facility" type="object">
+  The newly created facility.
+  <Expandable title="facility properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier.
+    </ResponseField>
+    <ResponseField name="area_id" type="integer">
+      The ID of the area this facility belongs to.
+    </ResponseField>
+    <ResponseField name="owner_id" type="integer">
+      The ID of the Admin who created the facility.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      The facility name.
+    </ResponseField>
+    <ResponseField name="address" type="string">
+      The physical address.
+    </ResponseField>
+    <ResponseField name="description" type="string">
+      The facility description. `null` if not provided.
+    </ResponseField>
+    <ResponseField name="is_active" type="boolean">
+      Whether the facility is active. Defaults to `true`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `400`  | One or more required fields (`area_id`, `name`, `address`) are missing. |
+| `403`  | The authenticated user does not have Admin access. |
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost:5000/api/parking/facilities \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "area_id": 3,
+    "name": "Central Parking Garage",
+    "address": "123 Main St, San Francisco, CA",
+    "description": "Multi-level garage in the heart of downtown."
+  }'
+```
+
+</CodeGroup>
+
+```json
+{
+  "facility": {
+    "id": 7,
+    "area_id": 3,
+    "owner_id": 12,
+    "name": "Central Parking Garage",
+    "address": "123 Main St, San Francisco, CA",
+    "description": "Multi-level garage in the heart of downtown.",
+    "is_active": true
+  }
+}
+```
+
+---
+
+## Get my facilities
+
+**`GET /api/parking/my-facilities`**
+
+<Info>Requires an Admin token. Returns only facilities owned by the authenticated Admin.</Info>
+
+Returns all facilities owned by the authenticated Admin, along with slot occupancy statistics.
+
+### Response
+
+#### 200 — OK
+
+<ResponseField name="facilities" type="array">
+  List of facilities owned by the authenticated Admin.
+  <Expandable title="facility properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier.
+    </ResponseField>
+    <ResponseField name="area_id" type="integer">
+      The ID of the area this facility belongs to.
+    </ResponseField>
+    <ResponseField name="owner_id" type="integer">
+      The ID of the owning Admin.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      The facility name.
+    </ResponseField>
+    <ResponseField name="address" type="string">
+      The physical address.
+    </ResponseField>
+    <ResponseField name="description" type="string">
+      The facility description.
+    </ResponseField>
+    <ResponseField name="is_active" type="boolean">
+      Whether the facility is active.
+    </ResponseField>
+    <ResponseField name="total_slots" type="integer">
+      Total number of parking slots across all floors.
+    </ResponseField>
+    <ResponseField name="occupied_slots" type="integer">
+      Number of slots currently with status `occupied`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/parking/my-facilities \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+</CodeGroup>
+
+```json
+{
+  "facilities": [
+    {
+      "id": 7,
+      "area_id": 3,
+      "owner_id": 12,
+      "name": "Central Parking Garage",
+      "address": "123 Main St, San Francisco, CA",
+      "description": "Multi-level garage in the heart of downtown.",
+      "is_active": true,
+      "total_slots": 120,
+      "occupied_slots": 34
+    }
+  ]
+}
+```
+
+---
+
+## Get all facilities
+
+**`GET /api/parking/all-facilities`**
+
+<Info>Requires a Super Admin token. Returns facilities across the entire system.</Info>
+
+Returns all parking facilities registered in the system, including owner details and slot occupancy statistics.
+
+### Response
+
+#### 200 — OK
+
+<ResponseField name="facilities" type="array">
+  List of all facilities in the system.
+  <Expandable title="facility properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier.
+    </ResponseField>
+    <ResponseField name="area_id" type="integer">
+      The ID of the area this facility belongs to.
+    </ResponseField>
+    <ResponseField name="owner_id" type="integer">
+      The ID of the owning Admin.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      The facility name.
+    </ResponseField>
+    <ResponseField name="address" type="string">
+      The physical address.
+    </ResponseField>
+    <ResponseField name="description" type="string">
+      The facility description.
+    </ResponseField>
+    <ResponseField name="is_active" type="boolean">
+      Whether the facility is active.
+    </ResponseField>
+    <ResponseField name="total_slots" type="integer">
+      Total number of parking slots across all floors.
+    </ResponseField>
+    <ResponseField name="occupied_slots" type="integer">
+      Number of slots currently with status `occupied`.
+    </ResponseField>
+    <ResponseField name="owner_name" type="string">
+      Full name of the owning Admin (`first_name + last_name`).
+    </ResponseField>
+    <ResponseField name="owner_email" type="string">
+      Email address of the owning Admin.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/parking/all-facilities \
+  --header 'Authorization: Bearer <super_admin_token>'
+```
+
+</CodeGroup>
+
+---
+
+## Update a facility
+
+**`PUT /api/parking/facilities/:id`**
+
+<Info>Requires an Admin token. Only the facility owner or a Super Admin can update a facility.</Info>
+
+Updates one or more fields on an existing facility. Send only the fields you want to change.
+
+### Path parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the facility to update.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="name" type="string">
+  A new name for the facility.
+</ParamField>
+
+<ParamField body="address" type="string">
+  A new physical address.
+</ParamField>
+
+<ParamField body="description" type="string">
+  Updated description text.
+</ParamField>
+
+<ParamField body="is_active" type="boolean">
+  Set to `false` to deactivate the facility, or `true` to reactivate it.
+</ParamField>
+
+### Response
+
+#### 200 — OK
+
+<ResponseField name="facility" type="object">
+  The updated facility object. Contains the same fields as the create response.
+</ResponseField>
+
+#### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `403`  | The authenticated user is not the facility owner or a Super Admin. |
+| `404`  | No facility exists with the given `id`. |
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request PUT \
+  --url http://localhost:5000/api/parking/facilities/7 \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "description": "Renovated in 2025. EV charging available on level 2.",
+    "is_active": true
+  }'
+```
+
+</CodeGroup>
+
+---
+
+## Get facility analytics
+
+**`GET /api/parking/facilities/:id/analytics`**
+
+<Info>Requires an Admin token. Only the facility owner or a Super Admin can view analytics.</Info>
+
+Returns aggregated statistics for a facility, including booking counts, today's revenue, and current occupancy rate.
+
+### Path parameters
+
+<ParamField path="id" type="integer" required>
+  The ID of the facility.
+</ParamField>
+
+### Response
+
+#### 200 — OK
+
+<ResponseField name="analytics" type="object">
+  Aggregated statistics for the facility.
+  <Expandable title="analytics properties">
+    <ResponseField name="total_bookings" type="integer">
+      Total number of bookings ever made across all slots in this facility.
+    </ResponseField>
+    <ResponseField name="active_bookings" type="integer">
+      Number of bookings currently in `active` status.
+    </ResponseField>
+    <ResponseField name="today_revenue" type="number">
+      Sum of `total_amount` for bookings with an `end_time` on or after midnight UTC today.
+    </ResponseField>
+    <ResponseField name="occupancy_rate" type="number">
+      Percentage of total slots that are currently occupied. Calculated as `(active_bookings / total_slots) * 100`, rounded to two decimal places.
+    </ResponseField>
+    <ResponseField name="total_slots" type="integer">
+      Total number of parking slots across all floors.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `403`  | The authenticated user is not the facility owner or a Super Admin. |
+| `404`  | No facility exists with the given `id`. |
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/parking/facilities/7/analytics \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+</CodeGroup>
+
+```json
+{
+  "analytics": {
+    "total_bookings": 842,
+    "active_bookings": 34,
+    "today_revenue": 215.50,
+    "occupancy_rate": 28.33,
+    "total_slots": 120
+  }
+}
+```

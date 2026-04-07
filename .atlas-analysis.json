@@ -1,0 +1,115 @@
+{
+  "projectType": "saas",
+  "projectName": "Automated Parking System",
+  "projectDescription": "A full-stack web application for managing parking facilities with user booking, admin management, and automated billing across a city-area-facility hierarchy.",
+  "theme": "luma",
+  "primaryColor": "#2563EB",
+  "lightColor": "#EFF6FF",
+  "darkColor": "#1E3A8A",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "architecture"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/user-roles",
+              "features/parking-management",
+              "features/booking-system",
+              "features/billing-invoices"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/environment-variables",
+              "configuration/database-setup"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication",
+            "pages": [
+              "api/auth/register",
+              "api/auth/login",
+              "api/auth/user-management"
+            ]
+          },
+          {
+            "group": "Parking",
+            "pages": [
+              "api/parking/cities-areas",
+              "api/parking/facilities",
+              "api/parking/floors-slots"
+            ]
+          },
+          {
+            "group": "Booking & Billing",
+            "pages": [
+              "api/booking/create-end",
+              "api/booking/invoices",
+              "api/search/discovery"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Three-tier role system: Super Admin, Admin, and End User with distinct permissions",
+    "Hierarchical parking structure: City → Area → Facility → Floor → Slot",
+    "Real-time slot availability tracking with status management (available, occupied, maintenance)",
+    "Automated billing with hourly pricing, slot-level price overrides, and invoice generation",
+    "JWT-based authentication with bcrypt password hashing",
+    "Booking pass with QR code support for end users",
+    "Admin analytics dashboard with occupancy rate and revenue tracking",
+    "Bulk slot creation and floor layout designer"
+  ],
+  "publicApiSurface": [
+    "POST /api/auth/register",
+    "POST /api/auth/login",
+    "GET /api/auth/me",
+    "POST /api/auth/admin",
+    "GET /api/auth/users",
+    "PATCH /api/auth/users/:id/status",
+    "POST /api/parking/cities",
+    "POST /api/parking/cities/:id/areas",
+    "POST /api/parking/facilities",
+    "GET /api/parking/my-facilities",
+    "GET /api/parking/all-facilities",
+    "PUT /api/parking/facilities/:id",
+    "GET /api/parking/facilities/:id/analytics",
+    "POST /api/parking/facilities/:id/floors",
+    "PUT /api/parking/floors/:id",
+    "GET /api/parking/floors/:id/slots",
+    "POST /api/parking/floors/:id/slots",
+    "POST /api/parking/floors/:id/slots/bulk",
+    "PUT /api/parking/slots/:id",
+    "GET /api/search/cities",
+    "GET /api/search/cities/:id/areas",
+    "GET /api/search/areas/:id/facilities",
+    "GET /api/search/facilities/:id/floors",
+    "GET /api/search/floors/:id/slots",
+    "GET /api/search/slots/:id",
+    "POST /api/booking/book",
+    "POST /api/booking/:id/end",
+    "GET /api/booking/my-bookings",
+    "GET /api/booking/:id",
+    "GET /api/booking/invoices/:id",
+    "POST /api/booking/invoices/:id/pay",
+    "GET /api/booking/all"
+  ]
+}

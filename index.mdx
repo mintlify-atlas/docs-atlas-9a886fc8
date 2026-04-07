@@ -1,97 +1,57 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Automated Parking System"
+description: "A full-stack platform for managing parking facilities, booking slots, and automating billing — with role-based access for super admins, facility managers, and end users."
 ---
 
-## Setting up
+Welcome to the Automated Parking System (APS) documentation. APS is a complete web application that enables parking facility operators to manage multi-floor parking structures, and allows drivers to search, book, and pay for parking slots in real time.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get the system running locally in minutes — database, backend, and frontend.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Architecture" icon="diagram-project" href="/architecture">
+    Understand the system's hierarchy: City → Area → Facility → Floor → Slot.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="User Roles" icon="users" href="/features/user-roles">
+    Learn how Super Admin, Admin, and End User roles divide responsibilities.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="API Reference" icon="code" href="/api/auth/register">
+    Explore all REST endpoints for authentication, parking, and booking.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## How it works
 
-Everything you need to create world-class documentation.
+APS organizes parking into a geographic hierarchy and provides each role with tailored tools.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+<Steps>
+  <Step title="Set up your database and services">
+    Create a PostgreSQL database, run the schema, then start the Flask backend and React frontend.
+  </Step>
+  <Step title="Register and log in">
+    Create an account as an End User. Super Admin and Admin accounts are provisioned through the admin panel.
+  </Step>
+  <Step title="Search for available parking">
+    Browse cities and areas, select a facility, choose a floor, and pick an available slot.
+  </Step>
+  <Step title="Book and pay">
+    Book your slot, receive a booking pass with your details, then end the session to generate an invoice.
+  </Step>
+</Steps>
 
-## Need inspiration?
+## Key capabilities
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<CardGroup cols={2}>
+  <Card title="Parking management" icon="square-parking" href="/features/parking-management">
+    Admins create facilities with multiple floors, each with configurable hourly pricing and bulk slot creation.
+  </Card>
+  <Card title="Real-time booking" icon="calendar-check" href="/features/booking-system">
+    End users see live slot availability and receive a booking pass the moment they reserve a spot.
+  </Card>
+  <Card title="Automated billing" icon="file-invoice-dollar" href="/features/billing-invoices">
+    Duration is calculated automatically when a session ends, and an invoice is generated instantly.
+  </Card>
+  <Card title="Role-based access" icon="shield-halved" href="/features/user-roles">
+    Three distinct roles ensure each user sees and controls only what they need.
+  </Card>
+</CardGroup>

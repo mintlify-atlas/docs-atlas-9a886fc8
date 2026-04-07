@@ -1,0 +1,164 @@
+---
+title: "Booking system"
+description: "End users search for available parking, book a slot, receive a booking pass, and end their session when they leave. This page walks through the complete flow."
+---
+
+The booking system lets you find and reserve a parking slot in real time. Searching for available slots does not require an account — you only need to be logged in when you actually book.
+
+## Complete booking flow
+
+<Steps>
+  <Step title="Search by city">
+    Start by selecting a city. The search endpoints are public and do not require a JWT token.
+
+    ```bash
+    GET /api/search/cities
+    ```
+
+    This returns all available cities with their `id`, `name`, and `slug`.
+  </Step>
+  <Step title="Select an area">
+    Once you have a `city_id`, fetch the areas within it:
+
+    ```bash
+    GET /api/search/cities/:city_id/areas
+    ```
+
+    Choose the area closest to your destination.
+  </Step>
+  <Step title="Browse facilities">
+    Fetch all active facilities in your chosen area:
+
+    ```bash
+    GET /api/search/areas/:area_id/facilities
+    ```
+
+    Each facility includes its `name`, `address`, and `description`.
+  </Step>
+  <Step title="Choose a floor">
+    Fetch the floors for the facility you selected:
+
+    ```bash
+    GET /api/search/facilities/:facility_id/floors
+    ```
+
+    Each floor shows its `floor_name`, `floor_number`, and `price_per_hour`.
+  </Step>
+  <Step title="Pick an available slot">
+    Fetch the slots on a floor. Use the `?status=available` filter to show only bookable slots:
+
+    ```bash
+    GET /api/search/floors/:floor_id/slots?status=available
+    ```
+
+    Without the filter the endpoint returns all slots regardless of status. Each slot shows its `slot_number` and `price_per_hour` (which already reflects any `slot_price_override`). Note the `id` of the slot you want.
+  </Step>
+  <Step title="Book the slot">
+    Submit your booking with the slot ID and your vehicle registration number. You must be authenticated.
+
+    ```bash
+    POST /api/booking/book
+    Authorization: Bearer <your-token>
+    ```
+
+    ```json
+    {
+      "slot_id": 45,
+      "vehicle_number": "MH-12-AB-1234"
+    }
+    ```
+
+    The slot transitions to `occupied` immediately and cannot be booked by anyone else.
+  </Step>
+  <Step title="Receive your booking pass">
+    A successful booking returns both the raw booking record and a pre-formatted **booking pass** object.
+
+    ```json
+    {
+      "booking": {
+        "id": 88,
+        "user_id": 5,
+        "slot_id": 45,
+        "vehicle_number": "MH-12-AB-1234",
+        "start_time": "2026-04-07T10:30:00",
+        "end_time": null,
+        "duration_hours": null,
+        "actual_price_per_hour": 8.0,
+        "total_amount": null,
+        "status": "active"
+      },
+      "pass": {
+        "booking_id": 88,
+        "vehicle_number": "MH-12-AB-1234",
+        "slot_number": "A-001",
+        "floor_name": "Ground Floor",
+        "facility_name": "Central Plaza Parking",
+        "facility_address": "12 Main Street, Downtown",
+        "start_time": "2026-04-07T10:30:00",
+        "price_per_hour": 8.0
+      }
+    }
+    ```
+
+    The app displays this pass as an overlay card with a QR code. You can save or share the pass from there.
+  </Step>
+  <Step title="End your session">
+    When you are ready to leave, end the booking:
+
+    ```bash
+    POST /api/booking/88/end
+    Authorization: Bearer <your-token>
+    ```
+
+    The system calculates the duration, generates an invoice, and marks the slot as `available` again. See [billing & invoices](/features/billing-invoices) for details on how charges are calculated.
+  </Step>
+</Steps>
+
+## Booking pass fields
+
+The `pass` object returned at booking time contains everything you need to find and verify your spot.
+
+| Field | Description |
+|---|---|
+| `booking_id` | Unique ID for your booking, used for all subsequent API calls |
+| `vehicle_number` | The vehicle registration number you provided |
+| `slot_number` | The physical slot identifier (e.g. `A-001`) |
+| `floor_name` | The human-readable floor name (e.g. `Ground Floor`) |
+| `facility_name` | The parking facility name |
+| `facility_address` | The street address of the facility |
+| `start_time` | UTC timestamp of when the booking was created |
+| `price_per_hour` | The rate locked in at booking time |
+
+<Note>
+  The rate shown on your booking pass (`price_per_hour`) is locked in at the moment you book. If the facility admin changes the floor or slot price after you have started your session, your session is not affected. You always pay the rate that was active when you booked.
+</Note>
+
+## Viewing your bookings
+
+Use `GET /api/booking/my-bookings` to retrieve all your bookings. You can filter by status using the `?status` query parameter.
+
+```bash
+# All bookings
+GET /api/booking/my-bookings
+Authorization: Bearer <your-token>
+
+# Only active sessions
+GET /api/booking/my-bookings?status=active
+
+# Completed sessions
+GET /api/booking/my-bookings?status=completed
+
+# Cancelled bookings
+GET /api/booking/my-bookings?status=cancelled
+```
+
+Each item in the response includes the `slot_number`, `floor_name`, `facility_name`, and `facility_address` alongside the core booking fields, so you do not need to make separate requests to get location context.
+
+The **My Bookings** page in the app splits your bookings into two sections:
+
+- **Active Sessions** — shows live bookings with an **End Session** button and a **Pass** button to re-open the booking pass overlay.
+- **History** — shows past bookings in a table with date, facility, slot, duration, amount, and an **Invoice** link.
+
+## Cancelling a booking
+
+There is no dedicated cancel endpoint. To cancel a session that was started by mistake, an Admin or Super Admin can end the booking on your behalf using the same `POST /api/booking/:id/end` endpoint. Standard billing rules apply for the duration elapsed.

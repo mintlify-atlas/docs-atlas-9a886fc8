@@ -1,0 +1,187 @@
+---
+title: "Billing & invoices"
+description: "APS calculates charges automatically when a parking session ends. Understand how pricing is determined, how invoices are generated, and how to record a payment."
+---
+
+Every completed booking produces exactly one invoice. Invoices are generated server-side the moment a session ends — there is no separate step to trigger billing.
+
+## How pricing works
+
+Pricing is set at the floor level and can be optionally overridden at the individual slot level.
+
+### Floor-level pricing
+
+When you add a floor to a facility, you set its `price_per_hour`. This becomes the default rate for every slot on that floor.
+
+```json
+// POST /api/parking/facilities/7/floors
+{
+  "floor_number": 1,
+  "floor_name": "Ground Floor",
+  "price_per_hour": 5.00
+}
+```
+
+### Slot-level override
+
+If a specific slot should have a different rate — a premium covered spot, an EV charging bay, or a discounted end-of-row space — set `slot_price_override` on that slot.
+
+```json
+// PUT /api/parking/slots/45
+{
+  "slot_price_override": 12.00
+}
+```
+
+When a user books slot 45, the system calls `slot.get_effective_price()`, which returns `slot_price_override` if it is set, or the floor's `price_per_hour` otherwise. This resolved price is stored as `actual_price_per_hour` on the booking at creation time.
+
+### Price lock-in
+
+The rate is locked in the moment a booking is created. If you update a floor's `price_per_hour` or a slot's `slot_price_override` after a session has started, the change does not affect that session. The user always pays the rate that was active when they booked.
+
+<Note>
+  Duration is always rounded **up** to the nearest whole hour using `math.ceil`. A 61-minute session is billed as 2 hours. A 30-minute session is billed as 1 hour.
+</Note>
+
+## Invoice generation
+
+An invoice is created automatically when you call `POST /api/booking/:id/end`. The server:
+
+1. Records `end_time` as the current UTC time.
+2. Calculates `duration_seconds = end_time − start_time`.
+3. Rounds up to whole hours: `duration_hours = math.ceil(duration_seconds / 3600)`.
+4. Computes `total_amount = duration_hours × actual_price_per_hour`.
+5. Sets the booking status to `completed` and the slot status back to `available`.
+6. Creates an `Invoice` record with a formatted `invoice_number`.
+
+```bash
+POST /api/booking/88/end
+Authorization: Bearer <your-token>
+```
+
+**Response:**
+
+```json
+{
+  "booking": {
+    "id": 88,
+    "user_id": 5,
+    "slot_id": 45,
+    "vehicle_number": "MH-12-AB-1234",
+    "start_time": "2026-04-07T10:30:00",
+    "end_time": "2026-04-07T12:45:00",
+    "duration_hours": 3.0,
+    "actual_price_per_hour": 8.0,
+    "total_amount": 24.0,
+    "status": "completed"
+  },
+  "invoice": {
+    "id": 51,
+    "booking_id": 88,
+    "invoice_number": "INV-20260407-000088",
+    "vehicle_number": "MH-12-AB-1234",
+    "total_amount": 24.0,
+    "duration_hours": 3.0,
+    "issued_at": "2026-04-07T12:45:00",
+    "paid": false,
+    "payment_method": null
+  }
+}
+```
+
+### Invoice number format
+
+Invoice numbers follow the pattern `INV-YYYYMMDD-XXXXXX`, where `YYYYMMDD` is the UTC date the invoice was issued and `XXXXXX` is the booking ID zero-padded to six digits.
+
+| Part | Example | Description |
+|---|---|---|
+| `INV` | `INV` | Static prefix |
+| `YYYYMMDD` | `20260407` | UTC issue date |
+| `XXXXXX` | `000088` | Booking ID, zero-padded to 6 digits |
+
+## Invoice fields
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Unique invoice ID |
+| `booking_id` | integer | The booking this invoice covers |
+| `invoice_number` | string | Human-readable reference number (`INV-YYYYMMDD-XXXXXX`) |
+| `vehicle_number` | string | Vehicle registration number |
+| `total_amount` | float | Total charge (duration × rate) |
+| `duration_hours` | float | Billable hours (always a whole number due to ceiling rounding) |
+| `issued_at` | ISO 8601 string | UTC timestamp when the invoice was created |
+| `paid` | boolean | Whether payment has been recorded |
+| `payment_method` | string or null | Payment method recorded when marked paid |
+
+## Retrieving an invoice
+
+To fetch a specific invoice:
+
+```bash
+GET /api/booking/invoices/51
+Authorization: Bearer <your-token>
+```
+
+You can only retrieve your own invoices. Admins and Super Admins can retrieve any invoice.
+
+You can also retrieve an invoice as part of the full booking detail response:
+
+```bash
+GET /api/booking/88
+Authorization: Bearer <your-token>
+```
+
+This returns the booking, slot, floor, facility, area, city, booking pass, and the invoice (if one exists) in a single response.
+
+## Recording a payment
+
+Once a user has paid (in person or via another channel), mark the invoice as paid:
+
+```bash
+POST /api/booking/invoices/51/pay
+Authorization: Bearer <your-token>
+```
+
+```json
+{
+  "payment_method": "card"
+}
+```
+
+The `payment_method` field accepts any string. Common values are `"cash"`, `"card"`, `"upi"`, and `"online"`. If omitted, it defaults to `"cash"`.
+
+**Response:**
+
+```json
+{
+  "invoice": {
+    "id": 51,
+    "booking_id": 88,
+    "invoice_number": "INV-20260407-000088",
+    "vehicle_number": "MH-12-AB-1234",
+    "total_amount": 24.0,
+    "duration_hours": 3.0,
+    "issued_at": "2026-04-07T12:45:00",
+    "paid": true,
+    "payment_method": "card"
+  }
+}
+```
+
+Once `paid` is `true`, the `payment_date` is recorded on the server (not exposed in `to_dict()`, but stored in the database).
+
+<Warning>
+  There is no endpoint to reverse a payment once it has been marked as paid. If you need to correct a payment record, update the database directly or contact your system administrator.
+</Warning>
+
+## Billing example
+
+A user parks from 09:15 to 11:50 (2 hours 35 minutes) at a rate of $5.00/hr.
+
+| Step | Value |
+|---|---|
+| Raw duration | 9,300 seconds |
+| Converted to hours | 2.583… hours |
+| Rounded up (`math.ceil`) | 3 hours |
+| Rate | $5.00/hr |
+| **Total charge** | **$15.00** |

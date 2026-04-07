@@ -1,80 +1,120 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: "Quick Start"
+description: "Get the Automated Parking System running locally in under 10 minutes."
 ---
 
-## Get started in three steps
-
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+Follow these steps to set up the database, backend API, and React frontend on your local machine.
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+**Prerequisites:** Node.js v18+, Python 3.9+, and PostgreSQL 14+ must be installed before you begin.
 </Note>
+
+<Steps>
+  <Step title="Set up the PostgreSQL database">
+    Connect to PostgreSQL and create the database and user:
+
+    ```sql
+    -- Connect as the postgres superuser
+    sudo -u postgres psql
+
+    -- Create the database
+    CREATE DATABASE parking_system;
+
+    -- Create a dedicated user
+    CREATE USER parking_admin WITH PASSWORD 'your_password';
+    GRANT ALL PRIVILEGES ON DATABASE parking_system TO parking_admin;
+
+    \q
+    ```
+
+    Then apply the full schema (tables, indexes, triggers, views, functions, and seed data):
+
+    ```bash
+    psql -U parking_admin -d parking_system -f database/schema.sql
+    ```
+
+    <Tip>
+      The schema file includes seed data: three default user accounts and two sample cities with facilities. See [Database Setup](/configuration/database-setup) for details.
+    </Tip>
+  </Step>
+
+  <Step title="Start the Flask backend">
+    Navigate to the `backend/` directory and set up a Python virtual environment:
+
+    ```bash
+    cd backend
+
+    # Create and activate virtual environment
+    python3 -m venv venv
+    source venv/bin/activate        # Linux / macOS
+    # venv\Scripts\activate         # Windows
+
+    # Install dependencies
+    pip install -r requirements.txt
+    ```
+
+    Create a `.env` file in the `backend/` directory:
+
+    ```plaintext .env
+    FLASK_APP=run.py
+    FLASK_ENV=development
+    DATABASE_URL=postgresql://parking_admin:your_password@localhost:5432/parking_system
+    JWT_SECRET_KEY=change-this-to-a-strong-random-secret
+    JWT_ACCESS_TOKEN_EXPIRES=3600
+    SECRET_KEY=another-random-flask-secret
+    ```
+
+    Start the server:
+
+    ```bash
+    python run.py
+    ```
+
+    The API is now running at `http://localhost:5000`.
+  </Step>
+
+  <Step title="Start the React frontend">
+    Open a new terminal and navigate to the `frontend/` directory:
+
+    ```bash
+    cd frontend
+
+    # Install dependencies
+    npm install
+    ```
+
+    Create a `.env` file in the `frontend/` directory:
+
+    ```plaintext .env
+    VITE_API_URL=http://localhost:5000/api
+    ```
+
+    Start the development server:
+
+    ```bash
+    npm run dev
+    ```
+
+    The app is now available at `http://localhost:5173`.
+  </Step>
+
+  <Step title="Log in and explore">
+    The schema includes three default accounts you can use immediately:
+
+    | Role | Email | Password |
+    |------|-------|----------|
+    | Super Admin | superadmin@parking.com | `ad@123` |
+    | Admin | admin@parking.com | `ad@123` |
+    | End User | user@parking.com | `ad@123` |
+
+    <Warning>
+      Change these credentials before deploying to any shared or production environment.
+    </Warning>
+
+    Open `http://localhost:5173` in your browser, log in with one of the accounts above, and you'll be redirected to the appropriate dashboard for your role.
+  </Step>
+</Steps>
+
+<Check>
+  **Setup complete.** The backend API is running on port 5000, the frontend on port 5173, and you can log in with the default accounts. From here, explore the [User Roles](/features/user-roles) guide or jump straight to the [API Reference](/api/auth/login).
+</Check>

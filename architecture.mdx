@@ -1,0 +1,151 @@
+---
+title: "Architecture"
+description: "An overview of the APS system design: React frontend, Flask REST API, PostgreSQL database, and the data hierarchy that ties them together."
+---
+
+APS follows a standard three-tier architecture. The React frontend communicates exclusively with the Flask REST API over HTTP. The API handles all business logic and persists data in PostgreSQL.
+
+```
+React (Vite)  →  Flask REST API  →  PostgreSQL
+localhost:5173     localhost:5000     parking_system
+```
+
+## Project structure
+
+```
+aps/
+├── backend/          # Flask REST API
+│   ├── app/
+│   │   ├── __init__.py   # App factory
+│   │   ├── models.py     # SQLAlchemy models & enums
+│   │   ├── auth/         # Auth blueprint
+│   │   ├── parking/      # Parking blueprint
+│   │   ├── booking/      # Booking blueprint
+│   │   └── search/       # Search blueprint
+│   ├── config.py         # Environment-based config
+│   └── run.py            # Entry point
+├── frontend/         # React application
+│   ├── src/
+│   └── package.json
+└── database/
+    └── schema.sql    # DDL, seed data, views, functions
+```
+
+## Flask app factory
+
+The backend uses the app factory pattern. Extensions (SQLAlchemy, JWTManager, CORS) are initialized once, and blueprints are registered with their URL prefixes:
+
+```python
+from flask import Flask
+from flask_cors import CORS
+from flask_sqlalchemy import SQLAlchemy
+from flask_jwt_extended import JWTManager
+
+db = SQLAlchemy()
+jwt = JWTManager()
+
+def create_app(config_name='development'):
+    app = Flask(__name__)
+
+    from config import config
+    app.config.from_object(config[config_name])
+
+    db.init_app(app)
+    jwt.init_app(app)
+    CORS(app, origins=["http://localhost:5173"], supports_credentials=True)
+
+    from app.auth import auth_bp
+    from app.search import search_bp
+    from app.parking import parking_bp
+    from app.booking import booking_bp
+
+    app.register_blueprint(auth_bp, url_prefix='/api/auth')
+    app.register_blueprint(search_bp, url_prefix='/api/search')
+    app.register_blueprint(parking_bp, url_prefix='/api/parking')
+    app.register_blueprint(booking_bp, url_prefix='/api/booking')
+
+    return app
+```
+
+## API blueprints
+
+The API is split into four blueprints, each responsible for a distinct domain:
+
+| Blueprint | URL prefix | Auth required | Responsibility |
+|---|---|---|---|
+| `auth_bp` | `/api/auth` | Varies | User registration, login, JWT token issuance, user management (super admin). |
+| `parking_bp` | `/api/parking` | Yes | Create and manage cities, areas, facilities, floors, and slots. Admin-only write operations. |
+| `booking_bp` | `/api/booking` | Yes | Create bookings, end sessions, retrieve booking history, and fetch invoices. |
+| `search_bp` | `/api/search` | No | Public discovery — browse cities, areas, facilities, and available slots without authentication. |
+
+<Note>
+  The `/api/search` blueprint is intentionally unauthenticated so that anonymous users can browse available parking before deciding to register.
+</Note>
+
+## Data hierarchy
+
+Parking locations follow a strict five-level hierarchy enforced by foreign key constraints and cascade deletes:
+
+```
+City → Area → Facility → Floor → Slot
+```
+
+Deleting a parent record cascades to all children. For example, deleting a city removes all its areas, facilities, floors, and slots.
+
+### Entities and their relationships
+
+**City** — Top-level geographic container. Each city has a unique `name` and URL-friendly `slug`.
+
+**Area** — A district within a city. Area names are unique within a given city (`UNIQUE(city_id, name)`).
+
+**Parking facility** — A named parking structure within an area. Each facility has an `owner_id` referencing an admin user, a physical `address`, and an `is_active` flag.
+
+**Parking floor** — A level within a facility. Each floor has a `price_per_hour` that acts as the default price for all its slots. Floor numbers are unique within a facility.
+
+**Parking slot** — An individual space on a floor. Slots carry a `status` and an optional `slot_price_override`. When `slot_price_override` is set, it takes precedence over the floor's base price; otherwise the floor price applies.
+
+## Role system
+
+Roles are enforced at the API layer using the `UserRole` enum:
+
+| Value | Description |
+|---|---|
+| `super_admin` | Full user management access. Can create and delete admin accounts. |
+| `admin` | Manages parking infrastructure (facilities, floors, slots). |
+| `end_user` | Self-service booking. Can only view and manage their own bookings. |
+
+## Status enums
+
+### Slot status
+
+| Value | Description |
+|---|---|
+| `available` | The slot is free and can be booked. |
+| `occupied` | The slot is currently in use under an active booking. |
+| `maintenance` | The slot is taken out of service and cannot be booked. |
+
+### Booking status
+
+| Value | Description |
+|---|---|
+| `active` | The booking is in progress. The slot is occupied. |
+| `completed` | The session has ended. Duration and total amount are finalized, and an invoice is generated. |
+| `cancelled` | The booking was cancelled before completion. |
+
+## Pricing model
+
+Pricing is resolved at two levels. When a booking is created, the effective price is captured as `actual_price_per_hour` on the booking record — ensuring the price is locked in even if floor or slot prices change later.
+
+```python
+def get_effective_price(self):
+    if self.slot_price_override:
+        return float(self.slot_price_override)
+    return float(self.floor.price_per_hour)
+```
+
+## Database views and functions
+
+The schema includes two server-side objects that support common operations:
+
+- **`search_parking_view`** — A denormalized view joining all five hierarchy levels. Used by the search blueprint to return full slot details (city, area, facility, floor, slot) in a single query.
+- **`conclude_booking(p_booking_id)`** — A PL/pgSQL function that ends a booking atomically: sets `end_time`, calculates duration and total amount, frees the slot (sets status back to `available`), and inserts an invoice record.

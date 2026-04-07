@@ -1,0 +1,51 @@
+---
+title: "Introduction"
+description: "APS is a full-stack parking management platform that lets facility operators manage multi-floor parking structures and enables drivers to search, book, and pay for slots in real time."
+---
+
+The Automated Parking System (APS) is a web application built with a React/Vite frontend, a Flask REST API backend, and a PostgreSQL database. It provides role-based access control, a geographic parking hierarchy, real-time slot availability, and automated billing — giving operators and drivers a complete parking management workflow.
+
+<Note>
+  **Prerequisites:** Node.js v18 or higher, Python 3.9 or higher, and PostgreSQL 14 or higher must be installed before setting up APS.
+</Note>
+
+## User roles
+
+APS defines three distinct roles. Each role has a focused set of permissions that prevent accidental or unauthorized changes.
+
+| Role | Description |
+|---|---|
+| **Super Admin** | Manages admin accounts. Can create, activate, and delete admin users. Has read access to all bookings and invoices across the system. |
+| **Admin** | Manages parking infrastructure. Creates and configures facilities, floors, and slots within the geographic hierarchy. Sets per-floor and per-slot pricing. |
+| **End User** | Books parking slots. Searches available slots by city and area, makes bookings, ends sessions, and downloads invoices for their own bookings. |
+
+## Geographic hierarchy
+
+Parking locations are organized into a five-level hierarchy. Every slot traces back to a specific city through this chain:
+
+```
+City → Area → Facility → Floor → Slot
+```
+
+- **City** — Top-level geographic grouping (e.g., New York, Los Angeles).
+- **Area** — A neighborhood or district within a city (e.g., Manhattan, Hollywood).
+- **Facility** — A named parking structure within an area, with an address and an assigned admin owner.
+- **Floor** — A level within a facility, with a base hourly price.
+- **Slot** — An individual parking space on a floor. Slots inherit the floor price but can have an optional per-slot price override.
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="User management" icon="users" href="/features/user-roles">
+    Super admins provision admin accounts. Admins and end users register through the standard flow. All passwords are bcrypt-hashed.
+  </Card>
+  <Card title="Parking management" icon="square-parking" href="/features/parking-management">
+    Admins create facilities, add floors with hourly pricing, and bulk-generate slots. Slot status transitions between available, occupied, and maintenance.
+  </Card>
+  <Card title="Real-time booking" icon="calendar-check" href="/features/booking-system">
+    End users search by city and area, view live slot availability, and book a slot instantly. A booking pass is issued on confirmation.
+  </Card>
+  <Card title="Automated billing" icon="file-invoice-dollar" href="/features/billing-invoices">
+    When a session ends, duration is calculated automatically and an invoice is generated with a unique invoice number, total amount, and payment status.
+  </Card>
+</CardGroup>

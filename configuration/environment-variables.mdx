@@ -1,0 +1,68 @@
+---
+title: "Environment Variables"
+description: "Configure the backend and frontend environment variables for your APS deployment."
+---
+
+Both the Flask backend and the React/Vite frontend are configured through `.env` files. This page documents every variable you need to set before running the application.
+
+<Warning>
+Never commit real secrets — such as `JWT_SECRET_KEY` or `SECRET_KEY` — to version control. Add `.env` to your `.gitignore` and use a secrets manager or CI/CD environment injection in production.
+</Warning>
+
+## Backend variables
+
+Create a `.env` file in the `backend/` directory. The application loads it automatically via `python-dotenv`.
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `DATABASE_URL` | Yes | `postgresql://parking_admin:password@localhost:5432/parking_system` | Full PostgreSQL connection string. Override with your actual host, credentials, and database name. |
+| `JWT_SECRET_KEY` | Yes | `jwt-secret-key` | Secret key used to sign and verify JWT access tokens. Must be changed to a strong random value in production. |
+| `SECRET_KEY` | Yes | `dev-secret-key` | Flask application secret key, used for session signing and CSRF protection. |
+| `JWT_ACCESS_TOKEN_EXPIRES` | No | `3600` | JWT token lifetime in seconds. Defaults to 1 hour (3600 s). |
+| `FLASK_ENV` | No | `development` | Application environment. Set to `production` to disable debug mode. Accepts `development` or `production`. |
+
+<Tip>
+Generate a strong `JWT_SECRET_KEY` for production with:
+
+```bash
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Use a separate, equally strong value for `SECRET_KEY`.
+</Tip>
+
+### Example backend `.env`
+
+```plaintext .env
+# Flask
+FLASK_APP=run.py
+FLASK_ENV=development
+
+# Database
+DATABASE_URL=postgresql://parking_admin:your_secure_password@localhost:5432/parking_system
+
+# JWT (change these before deploying)
+JWT_SECRET_KEY=your-super-secret-jwt-key-change-this-in-production
+JWT_ACCESS_TOKEN_EXPIRES=3600
+
+# Flask secret key
+SECRET_KEY=your-flask-secret-key
+```
+
+## Frontend variables
+
+Create a `.env` file in the `frontend/` directory. Vite only exposes variables prefixed with `VITE_` to client-side code.
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `VITE_API_URL` | Yes | — | Base URL of the Flask REST API, including the `/api` path prefix. Must match wherever your backend is hosted. |
+
+### Example frontend `.env`
+
+```plaintext .env
+VITE_API_URL=http://localhost:5000/api
+```
+
+<Note>
+In production, set `VITE_API_URL` to your deployed backend URL (e.g., `https://api.yourdomain.com/api`). Rebuild the frontend after changing this value — Vite bakes environment variables into the static bundle at build time.
+</Note>

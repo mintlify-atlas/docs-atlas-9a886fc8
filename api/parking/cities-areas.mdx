@@ -1,0 +1,158 @@
+---
+title: "Cities & Areas"
+description: "Manage the geographic structure of the Automated Parking System — cities and the areas within them."
+---
+
+Cities and areas form the top-level geographic hierarchy. A facility must belong to an area, and every area belongs to a city. You must define cities and areas before you can create any parking facilities.
+
+<Note>
+  Cities and areas are managed exclusively by Super Admins. This geographic structure must be set up before Admins can register facilities.
+</Note>
+
+---
+
+## Create a city
+
+**`POST /api/parking/cities`**
+
+<Info>Requires a Super Admin token.</Info>
+
+Creates a new city. City names must be unique across the system.
+
+### Body parameters
+
+<ParamField body="name" type="string" required>
+  The city name. Must be unique.
+</ParamField>
+
+<ParamField body="slug" type="string">
+  A URL-safe identifier for the city. If omitted, the slug is auto-generated from the name by lowercasing and replacing spaces with hyphens (e.g., `"New York"` → `"new-york"`).
+</ParamField>
+
+### Response
+
+#### 201 — Created
+
+<ResponseField name="city" type="object">
+  The newly created city.
+  <Expandable title="city properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      The city name.
+    </ResponseField>
+    <ResponseField name="slug" type="string">
+      URL-safe identifier for the city.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `400`  | `name` is missing from the request body. |
+| `403`  | The authenticated user is not a Super Admin. |
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost:5000/api/parking/cities \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "name": "San Francisco",
+    "slug": "san-francisco"
+  }'
+```
+
+</CodeGroup>
+
+```json
+{
+  "city": {
+    "id": 1,
+    "name": "San Francisco",
+    "slug": "san-francisco"
+  }
+}
+```
+
+---
+
+## Create an area
+
+**`POST /api/parking/cities/:city_id/areas`**
+
+<Info>Requires a Super Admin token.</Info>
+
+Creates a new area within the specified city. Area names must be unique within a city.
+
+### Path parameters
+
+<ParamField path="city_id" type="integer" required>
+  The ID of the city in which to create the area.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="name" type="string" required>
+  The area name. Must be unique within the city.
+</ParamField>
+
+### Response
+
+#### 201 — Created
+
+<ResponseField name="area" type="object">
+  The newly created area.
+  <Expandable title="area properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric identifier.
+    </ResponseField>
+    <ResponseField name="city_id" type="integer">
+      The ID of the parent city.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      The area name.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Error responses
+
+| Status | Description |
+|--------|-------------|
+| `400`  | `name` is missing from the request body. |
+| `403`  | The authenticated user is not a Super Admin. |
+| `404`  | No city exists with the given `city_id`. |
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost:5000/api/parking/cities/1/areas \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "name": "Downtown"
+  }'
+```
+
+</CodeGroup>
+
+```json
+{
+  "area": {
+    "id": 3,
+    "city_id": 1,
+    "name": "Downtown"
+  }
+}
+```

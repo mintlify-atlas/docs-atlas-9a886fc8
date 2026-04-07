@@ -1,0 +1,306 @@
+---
+title: "Create & End Bookings"
+description: "Manage the full parking booking lifecycle — book a slot, end a session, and retrieve booking history."
+---
+
+All booking endpoints require a valid JWT access token.
+
+```
+Authorization: Bearer <access_token>
+```
+
+---
+
+## Book a parking slot
+
+<Note>
+  When a booking is created, the response includes a **booking pass** — the user's proof of booking. Save or display this pass so the user can present it at the facility.
+</Note>
+
+`POST /api/booking/book`
+
+Books an available parking slot for the authenticated end user. The slot's status changes from `available` to `occupied` immediately on success. The locked-in `price_per_hour` reflects the slot's effective rate at the time of booking (slot-level override takes precedence over the floor rate).
+
+### Request body
+
+<ParamField body="slot_id" type="integer" required>
+  The ID of the parking slot to book. The slot must have status `available`.
+</ParamField>
+
+<ParamField body="vehicle_number" type="string" required>
+  The vehicle's registration number.
+</ParamField>
+
+### Response `201`
+
+<ResponseField name="booking" type="object">
+  <Expandable title="properties">
+    <ResponseField name="id" type="integer">Booking ID.</ResponseField>
+    <ResponseField name="user_id" type="integer">ID of the user who made the booking.</ResponseField>
+    <ResponseField name="slot_id" type="integer">ID of the booked slot.</ResponseField>
+    <ResponseField name="vehicle_number" type="string">Registered vehicle number.</ResponseField>
+    <ResponseField name="start_time" type="string">ISO 8601 UTC timestamp when the booking started.</ResponseField>
+    <ResponseField name="end_time" type="string">Always `null` on creation. Set when the booking ends.</ResponseField>
+    <ResponseField name="duration_hours" type="number">Always `null` on creation. Calculated when the booking ends.</ResponseField>
+    <ResponseField name="actual_price_per_hour" type="number">Effective hourly rate locked in at booking time.</ResponseField>
+    <ResponseField name="total_amount" type="number">Always `null` on creation. Computed when the booking ends.</ResponseField>
+    <ResponseField name="status" type="string">Always `active` on creation.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="pass" type="object">
+  Proof-of-booking details to present at the facility.
+  <Expandable title="properties">
+    <ResponseField name="booking_id" type="integer">Booking ID.</ResponseField>
+    <ResponseField name="vehicle_number" type="string">Registered vehicle number.</ResponseField>
+    <ResponseField name="slot_number" type="string">Human-readable slot identifier (e.g. `A-12`).</ResponseField>
+    <ResponseField name="floor_name" type="string">Name of the floor the slot is on.</ResponseField>
+    <ResponseField name="facility_name" type="string">Name of the parking facility.</ResponseField>
+    <ResponseField name="facility_address" type="string">Address of the parking facility.</ResponseField>
+    <ResponseField name="start_time" type="string">ISO 8601 UTC timestamp.</ResponseField>
+    <ResponseField name="price_per_hour" type="number">Hourly rate for this booking.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost:5000/api/booking/book \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "slot_id": 7,
+    "vehicle_number": "MH12AB1234"
+  }'
+```
+
+</CodeGroup>
+
+```json 201
+{
+  "booking": {
+    "id": 42,
+    "user_id": 3,
+    "slot_id": 7,
+    "vehicle_number": "MH12AB1234",
+    "start_time": "2024-01-15T10:30:00",
+    "actual_price_per_hour": 50.0,
+    "status": "active"
+  },
+  "pass": {
+    "booking_id": 42,
+    "vehicle_number": "MH12AB1234",
+    "slot_number": "A-07",
+    "floor_name": "Ground Floor",
+    "facility_name": "Central Park Parking",
+    "facility_address": "123 Main Street, Mumbai",
+    "start_time": "2024-01-15T10:30:00",
+    "price_per_hour": 50.0
+  }
+}
+```
+
+---
+
+## End a booking
+
+`POST /api/booking/:booking_id/end`
+
+Ends an active booking. The slot is freed (`available`), duration is calculated, and an invoice is generated automatically.
+
+**Billing note:** Duration is rounded **up** to the nearest whole hour using `math.ceil`. A session of 1 hour 1 minute is billed as 2 hours.
+
+**Access:** The booking owner, an Admin, or a Super Admin can end a booking.
+
+### Path parameters
+
+<ParamField path="booking_id" type="integer" required>
+  ID of the booking to end.
+</ParamField>
+
+No request body is required.
+
+### Response `200`
+
+<ResponseField name="booking" type="object">
+  The completed booking record.
+  <Expandable title="properties">
+    <ResponseField name="id" type="integer">Booking ID.</ResponseField>
+    <ResponseField name="user_id" type="integer">Owner user ID.</ResponseField>
+    <ResponseField name="slot_id" type="integer">Slot ID.</ResponseField>
+    <ResponseField name="vehicle_number" type="string">Vehicle number.</ResponseField>
+    <ResponseField name="start_time" type="string">ISO 8601 start timestamp.</ResponseField>
+    <ResponseField name="end_time" type="string">ISO 8601 end timestamp.</ResponseField>
+    <ResponseField name="duration_hours" type="number">Billed duration in whole hours (ceiling).</ResponseField>
+    <ResponseField name="actual_price_per_hour" type="number">Hourly rate used for billing.</ResponseField>
+    <ResponseField name="total_amount" type="number">Total charge (`duration_hours × actual_price_per_hour`).</ResponseField>
+    <ResponseField name="status" type="string">Always `completed` after ending.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="invoice" type="object">
+  The auto-generated invoice. See [Invoices](/api/booking/invoices) for the full invoice object shape.
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost:5000/api/booking/42/end \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "booking": {
+    "id": 42,
+    "user_id": 3,
+    "slot_id": 7,
+    "vehicle_number": "MH12AB1234",
+    "start_time": "2024-01-15T10:30:00",
+    "end_time": "2024-01-15T12:45:00",
+    "duration_hours": 3,
+    "actual_price_per_hour": 50.0,
+    "total_amount": 150.0,
+    "status": "completed"
+  },
+  "invoice": {
+    "id": 38,
+    "booking_id": 42,
+    "invoice_number": "INV-20240115-000042",
+    "vehicle_number": "MH12AB1234",
+    "total_amount": 150.0,
+    "duration_hours": 3.0,
+    "issued_at": "2024-01-15T12:45:00",
+    "paid": false,
+    "payment_method": null
+  }
+}
+```
+
+---
+
+## List my bookings
+
+`GET /api/booking/my-bookings`
+
+Returns all bookings for the authenticated user, ordered by creation date descending. Each item includes slot, floor, and facility context.
+
+### Query parameters
+
+<ParamField query="status" type="string">
+  Filter by booking status. One of `active`, `completed`, or `cancelled`. Omit to return all bookings.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="bookings" type="object[]">
+  Array of booking objects.
+  <Expandable title="properties">
+    <ResponseField name="id" type="integer">Booking ID.</ResponseField>
+    <ResponseField name="user_id" type="integer">Owner user ID.</ResponseField>
+    <ResponseField name="slot_id" type="integer">Slot ID.</ResponseField>
+    <ResponseField name="vehicle_number" type="string">Vehicle number.</ResponseField>
+    <ResponseField name="start_time" type="string">ISO 8601 start timestamp.</ResponseField>
+    <ResponseField name="end_time" type="string">ISO 8601 end timestamp, or `null` if still active.</ResponseField>
+    <ResponseField name="duration_hours" type="number">Billed hours, or `null` if still active.</ResponseField>
+    <ResponseField name="actual_price_per_hour" type="number">Hourly rate.</ResponseField>
+    <ResponseField name="total_amount" type="number">Total charge, or `null` if still active.</ResponseField>
+    <ResponseField name="status" type="string">`active`, `completed`, or `cancelled`.</ResponseField>
+    <ResponseField name="slot_number" type="string">Slot identifier.</ResponseField>
+    <ResponseField name="floor_name" type="string">Floor name.</ResponseField>
+    <ResponseField name="facility_name" type="string">Facility name.</ResponseField>
+    <ResponseField name="facility_address" type="string">Facility address.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL (all bookings)
+curl --request GET \
+  --url http://localhost:5000/api/booking/my-bookings \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+```bash cURL (active only)
+curl --request GET \
+  --url 'http://localhost:5000/api/booking/my-bookings?status=active' \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+</CodeGroup>
+
+---
+
+## Get booking details
+
+`GET /api/booking/:booking_id`
+
+Returns full details for a single booking, including the associated slot, floor, facility, area, city, booking pass, and invoice (if one exists).
+
+**Access:** The booking owner, an Admin, or a Super Admin.
+
+### Path parameters
+
+<ParamField path="booking_id" type="integer" required>
+  ID of the booking to retrieve.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="booking" type="object">Booking record (same fields as above).</ResponseField>
+<ResponseField name="slot" type="object">Slot record (`id`, `floor_id`, `slot_number`, `status`, `price_per_hour`).</ResponseField>
+<ResponseField name="floor" type="object">Floor record (`id`, `facility_id`, `floor_number`, `floor_name`, `price_per_hour`).</ResponseField>
+<ResponseField name="facility" type="object">Facility record (`id`, `area_id`, `owner_id`, `name`, `address`, `description`, `is_active`).</ResponseField>
+<ResponseField name="area" type="object">Area record (`id`, `city_id`, `name`).</ResponseField>
+<ResponseField name="city" type="object">City record (`id`, `name`, `slug`).</ResponseField>
+<ResponseField name="pass" type="object">Booking pass (same shape as the `pass` object returned on creation).</ResponseField>
+<ResponseField name="invoice" type="object">Invoice record, included only if the booking has been ended. See [Invoices](/api/booking/invoices).</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/booking/42 \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+</CodeGroup>
+
+---
+
+## List all bookings (Super Admin)
+
+`GET /api/booking/all`
+
+Returns every booking in the system, ordered by creation date descending. Includes facility, floor, slot, and user context for each entry.
+
+<Warning>
+  This endpoint is restricted to **Super Admin** users only. Requests from End Users or Admins will be rejected.
+</Warning>
+
+### Response `200`
+
+<ResponseField name="bookings" type="object[]">
+  Array of booking objects with the following additional fields beyond the standard booking shape:
+  <Expandable title="additional fields">
+    <ResponseField name="facility_name" type="string">Facility name.</ResponseField>
+    <ResponseField name="floor_name" type="string">Floor name.</ResponseField>
+    <ResponseField name="slot_number" type="string">Slot identifier.</ResponseField>
+    <ResponseField name="user_name" type="string">Full name of the booking owner.</ResponseField>
+    <ResponseField name="user_email" type="string">Email address of the booking owner.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/booking/all \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+</CodeGroup>

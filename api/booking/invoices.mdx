@@ -1,0 +1,150 @@
+---
+title: "Invoices"
+description: "Retrieve and pay invoices generated at the end of a parking session."
+---
+
+<Tip>
+  Invoices are generated automatically when a booking ends — you never need to create them manually. Use these endpoints to retrieve an invoice or record payment.
+</Tip>
+
+All invoice endpoints require a valid JWT access token.
+
+```
+Authorization: Bearer <access_token>
+```
+
+---
+
+## Invoice object
+
+Every invoice has the following shape.
+
+<ResponseField name="id" type="integer">Invoice ID.</ResponseField>
+<ResponseField name="booking_id" type="integer">ID of the booking this invoice belongs to.</ResponseField>
+<ResponseField name="invoice_number" type="string">
+  Human-readable invoice reference in the format `INV-YYYYMMDD-XXXXXX`, where `XXXXXX` is the zero-padded booking ID.
+
+  Example: `INV-20240115-000042`
+</ResponseField>
+<ResponseField name="vehicle_number" type="string">Vehicle registration number from the booking.</ResponseField>
+<ResponseField name="total_amount" type="number">
+  Total charge for the session: `duration_hours × actual_price_per_hour`.
+</ResponseField>
+<ResponseField name="duration_hours" type="number">
+  Billed duration in whole hours. Fractional hours are always rounded **up** (`math.ceil`).
+</ResponseField>
+<ResponseField name="issued_at" type="string">ISO 8601 UTC timestamp when the invoice was issued.</ResponseField>
+<ResponseField name="paid" type="boolean">`true` if payment has been recorded, `false` otherwise.</ResponseField>
+<ResponseField name="payment_method" type="string">Payment method recorded at the time of payment, or `null` if unpaid.</ResponseField>
+
+---
+
+## Get an invoice
+
+`GET /api/booking/invoices/:invoice_id`
+
+Returns a single invoice by ID.
+
+**Access:** The owner of the associated booking, an Admin, or a Super Admin.
+
+### Path parameters
+
+<ParamField path="invoice_id" type="integer" required>
+  ID of the invoice to retrieve.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="invoice" type="object">
+  The invoice object. See [Invoice object](#invoice-object) above for field definitions.
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url http://localhost:5000/api/booking/invoices/38 \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "invoice": {
+    "id": 38,
+    "booking_id": 42,
+    "invoice_number": "INV-20240115-000042",
+    "vehicle_number": "MH12AB1234",
+    "total_amount": 150.0,
+    "duration_hours": 3.0,
+    "issued_at": "2024-01-15T12:45:00",
+    "paid": false,
+    "payment_method": null
+  }
+}
+```
+
+---
+
+## Pay an invoice
+
+`POST /api/booking/invoices/:invoice_id/pay`
+
+Records payment for an invoice. Sets `paid` to `true`, captures the current UTC timestamp as `payment_date`, and stores the payment method.
+
+**Access:** The owner of the associated booking, an Admin, or a Super Admin.
+
+### Path parameters
+
+<ParamField path="invoice_id" type="integer" required>
+  ID of the invoice to mark as paid.
+</ParamField>
+
+### Request body
+
+<ParamField body="payment_method" type="string" default="cash">
+  The payment method used. Defaults to `"cash"` if omitted. Common values: `cash`, `card`, `upi`.
+</ParamField>
+
+### Response `200`
+
+<ResponseField name="invoice" type="object">
+  The updated invoice object with `paid: true` and the recorded `payment_method`.
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL (cash payment)
+curl --request POST \
+  --url http://localhost:5000/api/booking/invoices/38/pay \
+  --header 'Authorization: Bearer <access_token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "payment_method": "cash"
+  }'
+```
+
+```bash cURL (default payment method)
+curl --request POST \
+  --url http://localhost:5000/api/booking/invoices/38/pay \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "invoice": {
+    "id": 38,
+    "booking_id": 42,
+    "invoice_number": "INV-20240115-000042",
+    "vehicle_number": "MH12AB1234",
+    "total_amount": 150.0,
+    "duration_hours": 3.0,
+    "issued_at": "2024-01-15T12:45:00",
+    "paid": true,
+    "payment_method": "cash"
+  }
+}
+```
